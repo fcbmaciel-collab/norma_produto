@@ -286,6 +286,13 @@ function preencherSelecao(seletor, valores) {
   const anterior = seletor.value;
 
   seletor.innerHTML = '';
+
+  // Primeira opção: mostra todos os itens (sem filtro)
+  const opcaoTodos = document.createElement('option');
+  opcaoTodos.value = '';
+  opcaoTodos.textContent = 'Todos';
+  seletor.appendChild(opcaoTodos);
+
   unicos.forEach((valor) => {
     const opcao = document.createElement('option');
     opcao.value = valor;
@@ -293,10 +300,51 @@ function preencherSelecao(seletor, valores) {
     seletor.appendChild(opcao);
   });
 
-  if (unicos.includes(anterior)) {
+  // Restaura a seleção anterior, se o valor ainda existir na nova lista
+  if (anterior && unicos.includes(anterior)) {
     seletor.value = anterior;
   }
 }
+
+// ===== Renderiza a tabela filtrando pela carga e/ou fornecedor selecionado =====
+function renderizarTabela() {
+  corpoTabela.innerHTML = '';
+
+  if (produtosSemNormaAtual.length === 0) return;
+
+  const cargaSelecionada = selCarga.value;
+  const fornecedorSelecionado = selFornecedor.value;
+
+  const filtrados = produtosSemNormaAtual.filter((produto) => {
+    const okCarga = !cargaSelecionada || produto.carga === cargaSelecionada;
+    const okFornecedor = !fornecedorSelecionado || produto.descricaoFornecedor === fornecedorSelecionado;
+    return okCarga && okFornecedor;
+  });
+
+  const temFiltro = cargaSelecionada || fornecedorSelecionado;
+  resultadoInfo.textContent = temFiltro
+    ? `🔍 ${filtrados.length} produto(s) sem norma${cargaSelecionada ? ` da carga ${cargaSelecionada}` : ''}${fornecedorSelecionado ? ` do fornecedor ${fornecedorSelecionado}` : ''}:`
+    : `🔍 ${filtrados.length} produto(s) sem norma encontrado(s) em ${arquivoBanco.name}:`;
+
+  filtrados.forEach((produto) => {
+    const linha = document.createElement('tr');
+    linha.dataset.indice = produtosSemNormaAtual.indexOf(produto);
+
+    const celulaCodigo = document.createElement('td');
+    celulaCodigo.textContent = produto.codigo;
+
+    const celulaDescricao = document.createElement('td');
+    celulaDescricao.textContent = produto.descricao;
+
+    linha.appendChild(celulaCodigo);
+    linha.appendChild(celulaDescricao);
+    corpoTabela.appendChild(linha);
+  });
+}
+
+// Ao mudar as caixas de seleção, a tabela é recarregada com o filtro
+selCarga.addEventListener('change', renderizarTabela);
+selFornecedor.addEventListener('change', renderizarTabela);
 
 // Normalização para comparação flexível (minúsculas, sem acentos)
 function normalizar(texto) {
@@ -338,21 +386,6 @@ function executarVerificacao() {
     return;
   }
 
-  resultadoInfo.textContent =
-    `🔍 ${semNorma.length} produto(s) sem norma encontrado(s) em ${arquivoBanco.name}:`;
-
-  semNorma.forEach((produto, indice) => {
-    const linha = document.createElement('tr');
-    linha.dataset.indice = indice;
-
-    const celulaCodigo = document.createElement('td');
-    celulaCodigo.textContent = produto.codigo;
-
-    const celulaDescricao = document.createElement('td');
-    celulaDescricao.textContent = produto.descricao;
-
-    linha.appendChild(celulaCodigo);
-    linha.appendChild(celulaDescricao);
-    corpoTabela.appendChild(linha);
-  });
+  // Desenha a tabela respeitando os filtros das caixas de seleção
+  renderizarTabela();
 }
