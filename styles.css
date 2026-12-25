@@ -1,0 +1,356 @@
+/* ===== Reset básico ===== */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  background-color: #f4f6f8;
+  color: #333;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.container {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* ===== Cabeçalho ===== */
+.cabecalho {
+  background: #1f2937;
+  color: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.cabecalho-conteudo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 15px;
+  padding-bottom: 15px;
+  flex-wrap: wrap;
+}
+
+.logo {
+  font-size: 1.4rem;
+}
+
+.menu {
+  display: flex;
+  gap: 10px;
+}
+
+.menu-link {
+  color: #e5e7eb;
+  text-decoration: none;
+  padding: 8px 14px;
+  border-radius: 6px;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.menu-link:hover {
+  background-color: #374151;
+  color: #fff;
+}
+
+.menu-mobile {
+  display: none;
+  background: none;
+  border: none;
+  color: #fff;
+  font-size: 1.6rem;
+  cursor: pointer;
+}
+
+/* ===== Hero ===== */
+.hero {
+  text-align: center;
+  padding: 40px 0 20px;
+}
+
+.hero h2 {
+  font-size: 2rem;
+  color: #1f2937;
+}
+
+/* ===== Área de arquivos (topo) ===== */
+.arquivos-topo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+  padding: 20px 0 30px;
+}
+
+.area-arquivo {
+  background: #fff;
+  border-radius: 12px;
+  padding: 28px;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.area-arquivo-titulo {
+  font-size: 1.05rem;
+  color: #1f2937;
+  margin-bottom: 10px;
+}
+
+.area-arquivo-texto {
+  color: #6b7280;
+  margin-bottom: 16px;
+}
+
+.area-arquivo-texto.carregado {
+  color: #059669;
+  font-weight: bold;
+}
+
+/* ===== Caixas de seleção ===== */
+.filtros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+  padding: 0 0 24px;
+}
+
+.campo-selecao {
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.legenda {
+  font-weight: bold;
+  color: #1f2937;
+  white-space: nowrap;
+  min-width: 140px;
+}
+
+.campo-selecao select {
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 1rem;
+  color: #333;
+  background: #fff;
+  cursor: pointer;
+}
+
+.campo-selecao select:focus {
+  outline: 2px solid #2563eb;
+  border-color: #2563eb;
+}
+
+/* ===== Tabela de resultado ===== */
+.resultado-area {
+  padding: 0 0 60px;
+}
+
+.resultado-titulo {
+  color: #1f2937;
+  margin-bottom: 8px;
+}
+
+.resultado-info {
+  color: #6b7280;
+  margin-bottom: 16px;
+}
+
+.tabela-wrapper {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  overflow-x: auto;
+  /* Altura máxima: rolagem acontece dentro da tabela, não na página */
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabela th,
+.tabela td {
+  padding: 12px 16px;
+  text-align: left;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.tabela th {
+  background: #1f2937;
+  color: #fff;
+  position: sticky;
+  top: 0;
+}
+
+.tabela tbody tr {
+  cursor: pointer;
+}
+
+.tabela tbody tr:hover {
+  background: #f3f4f6;
+}
+
+.tabela tbody tr.selecionada {
+  background: #dbeafe;
+}
+
+.tabela tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.card-botao {
+  background: #2563eb;
+  color: #fff;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.card-botao:hover {
+  background: #1d4ed8;
+}
+
+.card-botao.adicionado {
+  background: #059669;
+}
+
+/* ===== Janela modal: Nova norma do Produto ===== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 16px;
+}
+
+/* Garante que a janela fique oculta até que algum item da tabela seja clicado */
+.modal-overlay[hidden] {
+  display: none;
+}
+
+.modal {
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  width: 100%;
+  max-width: 460px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.modal-titulo {
+  color: #1f2937;
+  margin-bottom: 6px;
+}
+
+.modal-produto {
+  color: #6b7280;
+  font-size: 0.9rem;
+  margin-bottom: 16px;
+}
+
+.modal-campo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.modal-legenda {
+  font-weight: bold;
+  color: #1f2937;
+  min-width: 150px;
+  white-space: nowrap;
+}
+
+.modal-campo input {
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 1rem;
+  color: #333;
+}
+
+.modal-campo input:focus {
+  outline: 2px solid #2563eb;
+  border-color: #2563eb;
+}
+
+.modal-botoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.card-botao:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+
+.card-botao.cancelar {
+  background: #6b7280;
+}
+
+.card-botao.cancelar:hover {
+  background: #4b5563;
+}
+
+/* ===== Rodapé ===== */
+.rodape {
+  background: #1f2937;
+  color: #d1d5db;
+  margin-top: auto;
+}
+
+.rodape-conteudo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 20px;
+  padding-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ===== Responsivo ===== */
+@media (max-width: 640px) {
+  .menu-mobile {
+    display: block;
+  }
+
+  .menu {
+    display: none;
+    flex-direction: column;
+    width: 100%;
+    padding-top: 10px;
+  }
+
+  .menu.aberto {
+    display: flex;
+  }
+}

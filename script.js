@@ -1,0 +1,358 @@
+// ===== Menu mobile =====
+const btnMenu = document.getElementById('btnMenu');
+const menu = document.getElementById('menu');
+
+btnMenu.addEventListener('click', () => {
+  menu.classList.toggle('aberto');
+});
+
+// ===== Rolagem suave para os links do menu =====
+document.querySelectorAll('.menu-link').forEach((link) => {
+  link.addEventListener('click', (evento) => {
+    const destino = document.querySelector(link.getAttribute('href'));
+    if (destino) {
+      evento.preventDefault();
+      destino.scrollIntoView({ behavior: 'smooth' });
+      menu.classList.remove('aberto');
+    }
+  });
+});
+
+// ===== Estado dos arquivos =====
+let mapaNormas = new Map(); // chave: SEQPRODUTO -> valor: campo NORMA (ou '' se não houver)
+let produtosArquivo = [];   // registros do arquivo de pesquisa: { codigo, descricao }
+let produtosSemNormaAtual = []; // lista exibida na tabela (para o clique nas linhas)
+let arquivoBanco = null;
+let arquivoProdutos = null;
+
+const textoBanco = document.querySelector('#btnArquivo').previousElementSibling;
+const textoProdutos = document.querySelector('#btnProdutos').previousElementSibling;
+const resultadoInfo = document.getElementById('resultadoInfo');
+const corpoTabela = document.getElementById('corpoTabela');
+const selCarga = document.getElementById('selCarga');
+const selFornecedor = document.getElementById('selFornecedor');
+
+// ===== Campo 1: banco de dados =====
+document.getElementById('btnArquivo').addEventListener('click', () => {
+  document.getElementById('inputArquivo').click();
+});
+
+document.getElementById('inputArquivo').addEventListener('change', (evento) => {
+  const arquivo = evento.target.files[0];
+  if (!arquivo) return;
+  arquivoBanco = arquivo;
+
+  const leitor = new FileReader();
+  leitor.onload = (ev) => {
+    const { cabecalho, linhas } = parseTabela(ev.target.result);
+
+    mapaNormas = new Map();
+
+    // Índices das colunas do banco de dados
+    const idxSeq = acharColuna(cabecalho, 'SEQPRODUTO');
+    const idxNorma = acharColuna(cabecalho, 'NORMA');
+
+    linhas.forEach((campos) => {
+      // Pega o valor da coluna SEQPRODUTO da linha
+      const seq = idxSeq >= 0 ? (campos[idxSeq] || '').trim() : '';
+      if (seq) {
+        // Guarda SEQPRODUTO -> valor do campo NORMA ('' se a coluna não existir ou estiver vazia)
+        const norma = idxNorma >= 0 ? (campos[idxNorma] || '').trim() : '';
+        mapaNormas.set(normalizar(seq), norma);
+      }
+    });
+
+    textoBanco.textContent = idxSeq >= 0
+      ? `Banco carregado: ${arquivo.name} (${mapaNormas.size} registro(s) com SEQPRODUTO)`
+      : `Aviso: coluna "SEQPRODUTO" não encontrada em ${arquivo.name}`;
+    textoBanco.classList.toggle('carregado', idxSeq >= 0);
+    executarVerificacao();
+  };
+  leitor.onerror = () => {
+    textoBanco.textContent = 'Erro ao ler o arquivo. Tente novamente.';
+    textoBanco.classList.remove('carregado');
+  };
+  leitor.readAsText(arquivo, 'UTF-8');
+});
+
+// ===== Campo 2: produtos sem norma =====
+document.getElementById('btnProdutos').addEventListener('click', () => {
+  document.getElementById('inputProdutos').click();
+});
+
+document.getElementById('inputProdutos').addEventListener('change', (evento) => {
+  const arquivo = evento.target.files[0];
+  if (!arquivo) return;
+  arquivoProdutos = arquivo;
+
+  const leitor = new FileReader();
+  leitor.onload = (ev) => {
+    const { cabecalho, linhas } = parseTabela(ev.target.result);
+
+    // Índices das colunas do arquivo de pesquisa
+    const idxSeq = acharColuna(cabecalho, 'SEQPRODUTO');
+    // Coluna da descrição da tabela: procura "DESCRICAO_1" exata; se não existir, cai no que contiver "DESC"
+    const idxDesc = acharColunaExata(cabecalho, 'DESCRICAO_1');
+    const idxDescFallback = idxDesc >= 0 ? idxDesc : acharColuna(cabecalho, 'DESC');
+    // Coluna usada na caixa "Fornecedor": procura a coluna "DESCRICAO" exata (não confunde com "DESCRICAO_1")
+    const idxDescricao = acharColunaExata(cabecalho, 'DESCRICAO');
+    const idxDescricaoValido = idxDescricao >= 0 ? idxDescricao : idxDescFallback;
+    const idxCarga = acharColuna(cabecalho, 'CARGA');
+
+    produtosArquivo = linhas
+      .map((campos) => {
+        const codigo = idxSeq >= 0 ? (campos[idxSeq] || '').trim() : '';
+        // Coluna "DESCRICAO_1": alimenta a tabela de produtos sem norma
+        const descricao = idxDescFallback >= 0 ? (campos[idxDescFallback] || '').trim() : '';
+        // Coluna "DESCRICAO": alimenta a caixa de seleção "Fornecedor"
+        const descricaoFornecedor = idxDescricaoValido >= 0 ? (campos[idxDescricaoValido] || '').trim() : '';
+        const carga = idxCarga >= 0 ? (campos[idxCarga] || '').trim() : '';
+        return { codigo, descricao, descricaoFornecedor, carga };
+      })
+      .filter((registro) => registro.codigo);
+
+    textoProdutos.textContent = idxSeq >= 0
+      ? `Arquivo carregado: ${arquivo.name} (${produtosArquivo.length} produto(s))`
+      : `Aviso: coluna "SEQPRODUTO" não encontrada em ${arquivo.name}`;
+    textoProdutos.classList.toggle('carregado', idxSeq >= 0);
+    executarVerificacao();
+  };
+  leitor.onerror = () => {
+    textoProdutos.textContent = 'Erro ao ler o arquivo. Tente novamente.';
+    textoProdutos.classList.remove('carregado');
+  };
+  leitor.readAsText(arquivo, 'UTF-8');
+});
+
+// ===== Utilitários =====
+
+// Divide o conteúdo do .txt em linhas e identifica o cabeçalho (se houver)
+// Retorna: { cabecalho: [nomes das colunas] | null, linhas: [[campos], ...] }
+function parseTabela(conteudo) {
+  const linhas = conteudo
+    .split(/\r?\n/)
+    .map((linha) => linha.trim())
+    .filter((linha) => linha.length > 0)
+    .map((linha) => linha.split(/[;,\t|]/).map((campo) => campo.trim()));
+
+  // A primeira linha é cabeçalho se contiver "SEQPRODUTO" ou "DESCRICAO_1"
+  const primeira = linhas[0] || [];
+  const temCabecalho = primeira.some((coluna) => {
+    const nome = coluna.toUpperCase();
+    return nome === 'SEQPRODUTO' || nome === 'DESCRICAO_1';
+  });
+
+  if (temCabecalho) {
+    return { cabecalho: primeira, linhas: linhas.slice(1) };
+  }
+  // Sem cabeçalho: assume que a primeira coluna é o SEQPRODUTO
+  return { cabecalho: null, linhas };
+}
+
+// Acha o índice da coluna cujo nome contém o texto procurado (ex: "SEQPRODUTO", "NORMA", "DESC")
+function acharColuna(cabecalho, texto) {
+  if (!cabecalho) return 0; // sem cabeçalho: usa a primeira coluna
+  const indice = cabecalho.findIndex((coluna) =>
+    coluna.toUpperCase().includes(texto.toUpperCase())
+  );
+  return indice;
+}
+
+// Acha o índice da coluna cujo nome é exatamente o informado (ex: "DESCRICAO_1")
+function acharColunaExata(cabecalho, nome) {
+  if (!cabecalho) return -1;
+  return cabecalho.findIndex((coluna) => coluna.toUpperCase() === nome.toUpperCase());
+}
+
+// ===== Janela modal: Nova norma do Produto =====
+const modalOverlay = document.getElementById('modalOverlay');
+const modalProduto = document.getElementById('modalProduto');
+const btnSalvar = document.getElementById('btnSalvar');
+const btnCancelar = document.getElementById('btnCancelar');
+
+// Campos obrigatórios (tudo, menos a Data de Fabricação)
+const camposObrigatorios = [
+  document.getElementById('campoNorma'),
+  document.getElementById('campoAltura'),
+  document.getElementById('campoLargura'),
+  document.getElementById('campoProfundidade'),
+  document.getElementById('campoPeso'),
+  document.getElementById('campoDataValidade'),
+];
+
+let produtoSelecionado = null; // { codigo, descricao }
+let linhaSelecionada = null;
+
+// Clique em uma linha da tabela: seleciona e abre a janela
+corpoTabela.addEventListener('click', (evento) => {
+  const linha = evento.target.closest('tr');
+  if (!linha) return;
+
+  const indice = Number(linha.dataset.indice);
+  const produto = produtosSemNormaAtual[indice];
+  if (!produto) return;
+
+  produtoSelecionado = produto;
+
+  // Destaca a linha selecionada
+  if (linhaSelecionada) linhaSelecionada.classList.remove('selecionada');
+  linhaSelecionada = linha;
+  linha.classList.add('selecionada');
+
+  abrirModal(produto);
+});
+
+function abrirModal(produto) {
+  // Limpa os campos
+  [...camposObrigatorios, document.getElementById('campoDataFabricacao')]
+    .forEach((campo) => (campo.value = ''));
+
+  // Mostra qual produto está sendo editado
+  modalProduto.textContent = produto.descricao
+    ? `Produto: ${produto.codigo} — ${produto.descricao}`
+    : `Produto: ${produto.codigo}`;
+
+  atualizarBotaoSalvar();
+  modalOverlay.hidden = false;
+  camposObrigatorios[0].focus();
+}
+
+function fecharModal() {
+  modalOverlay.hidden = true;
+  produtoSelecionado = null;
+  if (linhaSelecionada) {
+    linhaSelecionada.classList.remove('selecionada');
+    linhaSelecionada = null;
+  }
+}
+
+// Só habilita o botão Salvar quando todos os campos obrigatórios estiverem preenchidos
+function atualizarBotaoSalvar() {
+  const preenchido = camposObrigatorios.every((campo) => campo.value.trim() !== '');
+  btnSalvar.disabled = !preenchido;
+}
+
+camposObrigatorios.forEach((campo) => {
+  campo.addEventListener('input', atualizarBotaoSalvar);
+});
+
+// Salvar: valida, grava e fecha a janela
+btnSalvar.addEventListener('click', () => {
+  if (btnSalvar.disabled || !produtoSelecionado) return;
+
+  const norma = {
+    norma: document.getElementById('campoNorma').value.trim(),
+    altura: document.getElementById('campoAltura').value.trim(),
+    largura: document.getElementById('campoLargura').value.trim(),
+    profundidade: document.getElementById('campoProfundidade').value.trim(),
+    peso: document.getElementById('campoPeso').value.trim(),
+    dataFabricacao: document.getElementById('campoDataFabricacao').value.trim(),
+    dataValidade: document.getElementById('campoDataValidade').value.trim(),
+  };
+
+  // Guarda a norma do produto (chave: código do produto normalizado)
+  const chave = normalizar(produtoSelecionado.codigo);
+  try {
+    localStorage.setItem(`norma:${chave}`, JSON.stringify(norma));
+  } catch (erro) {
+    console.warn('Não foi possível salvar no localStorage:', erro);
+  }
+
+  // Atualiza o mapa para que o produto conste como "com norma"
+  mapaNormas.set(chave, norma.norma);
+
+  fecharModal();
+});
+
+// Cancelar: fecha a janela imediatamente
+btnCancelar.addEventListener('click', fecharModal);
+
+// Clicar fora da janela também fecha
+modalOverlay.addEventListener('click', (evento) => {
+  if (evento.target === modalOverlay) fecharModal();
+});
+
+// Tecla ESC fecha a janela
+document.addEventListener('keydown', (evento) => {
+  if (evento.key === 'Escape' && !modalOverlay.hidden) fecharModal();
+});
+
+// ===== Preenche uma caixa de seleção com valores únicos =====
+function preencherSelecao(seletor, valores) {
+  // Remove repetições mantendo a ordem de origem
+  const unicos = [...new Set(valores.filter((v) => v && v.length > 0))];
+
+  // Preserva a seleção atual, se ainda existir na nova lista
+  const anterior = seletor.value;
+
+  seletor.innerHTML = '';
+  unicos.forEach((valor) => {
+    const opcao = document.createElement('option');
+    opcao.value = valor;
+    opcao.textContent = valor;
+    seletor.appendChild(opcao);
+  });
+
+  if (unicos.includes(anterior)) {
+    seletor.value = anterior;
+  }
+}
+
+// Normalização para comparação flexível (minúsculas, sem acentos)
+function normalizar(texto) {
+  return texto
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+// ===== Verificação principal =====
+function executarVerificacao() {
+  corpoTabela.innerHTML = '';
+
+  if (mapaNormas.size === 0 || produtosArquivo.length === 0) {
+    resultadoInfo.textContent =
+      'Carregue o banco de dados e o arquivo de produtos para iniciar a verificação.';
+    return;
+  }
+
+  // Regra: produto entra na tabela se:
+  //   1) o SEQPRODUTO NÃO existe no banco de dados, ou
+  //   2) o SEQPRODUTO existe mas o campo NORMA da linha está vazio
+  const semNorma = produtosArquivo.filter((produto) => {
+    const chave = normalizar(produto.codigo);
+    const norma = mapaNormas.get(chave);
+    return norma === undefined || normalizar(norma) === '';
+  });
+
+  // Guarda a lista atual para o clique nas linhas da tabela
+  produtosSemNormaAtual = semNorma;
+
+  // Preenche as caixas de seleção com valores únicos (sem repetição)
+  preencherSelecao(selCarga, semNorma.map((p) => p.carga));
+  preencherSelecao(selFornecedor, semNorma.map((p) => p.descricaoFornecedor));
+
+  if (semNorma.length === 0) {
+    resultadoInfo.textContent =
+      '✅ Todos os produtos possuem SEQPRODUTO e norma preenchidos no banco de dados.';
+    return;
+  }
+
+  resultadoInfo.textContent =
+    `🔍 ${semNorma.length} produto(s) sem norma encontrado(s) em ${arquivoBanco.name}:`;
+
+  semNorma.forEach((produto, indice) => {
+    const linha = document.createElement('tr');
+    linha.dataset.indice = indice;
+
+    const celulaCodigo = document.createElement('td');
+    celulaCodigo.textContent = produto.codigo;
+
+    const celulaDescricao = document.createElement('td');
+    celulaDescricao.textContent = produto.descricao;
+
+    linha.appendChild(celulaCodigo);
+    linha.appendChild(celulaDescricao);
+    corpoTabela.appendChild(linha);
+  });
+}

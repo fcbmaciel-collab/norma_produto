@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minhas Ferramentas - Verificação de Norma</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Cabeçalho -->
+  <header class="cabecalho">
+    <div class="container cabecalho-conteudo">
+      <h1 class="logo">🛍️ Minhas Ferramentas</h1>
+      <nav class="menu" id="menu">
+        <a href="#verificacao" class="menu-link">Verificação</a>
+        <a href="#contato" class="menu-link">Contato</a>
+      </nav>
+      <button class="menu-mobile" id="btnMenu" aria-label="Abrir menu">☰</button>
+    </div>
+  </header>
+
+  <!-- Seção principal -->
+  <main class="container">
+    <!-- Área de arquivos (parte superior) -->
+    <section class="arquivos-topo">
+
+      <!-- Campo 1: banco de dados -->
+      <div class="area-arquivo">
+        <h3 class="area-arquivo-titulo">📦 Banco de dados</h3>
+        <p class="area-arquivo-texto">Nenhum banco de dados carregado.</p>
+        <button class="card-botao" id="btnArquivo">📂 Selecionar banco de dados (.txt)</button>
+        <input type="file" id="inputArquivo" accept=".txt" hidden>
+      </div>
+
+      <!-- Campo 2: produtos sem norma -->
+      <div class="area-arquivo">
+        <h3 class="area-arquivo-titulo">⚠️ Produtos sem norma</h3>
+        <p class="area-arquivo-texto">Nenhum arquivo de produtos carregado.</p>
+        <button class="card-botao" id="btnProdutos">📂 Selecionar arquivo de produtos (.txt)</button>
+        <input type="file" id="inputProdutos" accept=".txt" hidden>
+      </div>
+
+    </section>
+
+    <section id="verificacao" class="hero">
+      <h2>Verificação de norma</h2>
+    </section>
+
+    <!-- Caixas de seleção: número da carga e fornecedor -->
+    <section class="filtros">
+      <div class="campo-selecao">
+        <label class="legenda" for="selCarga">Numero da Carga</label>
+        <select id="selCarga"></select>
+      </div>
+      <div class="campo-selecao">
+        <label class="legenda" for="selFornecedor">Fornecedor</label>
+        <select id="selFornecedor"></select>
+      </div>
+    </section>
+
+    <!-- Tabela de resultados -->
+    <section class="resultado-area">
+      <h3 class="resultado-titulo">Produtos sem norma</h3>
+      <p class="resultado-info" id="resultadoInfo">Carregue o banco de dados e o arquivo de produtos para iniciar a verificação.</p>
+      <div class="tabela-wrapper">
+        <table class="tabela" id="tabelaResultado">
+          <thead>
+            <tr>
+              <th>COD PRODUTO</th>
+              <th>DESC PRODUTO</th>
+            </tr>
+          </thead>
+          <tbody id="corpoTabela">
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Rodapé -->
+  <footer class="rodape" id="contato">
+    <div class="container rodape-conteudo">
+      <p>&copy; 2026 Minhas Ferramentas — Todos os direitos reservados.</p>
+    </div>
+  </footer>
+
+  <!-- Janela modal: Nova norma do Produto -->
+  <div class="modal-overlay" id="modalOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitulo">
+      <h3 class="modal-titulo" id="modalTitulo">Nova norma do Produto</h3>
+      <p class="modal-produto" id="modalProduto"></p>
+
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoNorma">Norma do produto</label>
+        <input type="text" id="campoNorma" placeholder="9x10" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoAltura">Altura</label>
+        <input type="text" id="campoAltura" placeholder="medidas em cm" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoLargura">Largura</label>
+        <input type="text" id="campoLargura" placeholder="medidas em cm" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoProfundidade">Profundidade</label>
+        <input type="text" id="campoProfundidade" placeholder="medidas em cm" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoPeso">Peso</label>
+        <input type="text" id="campoPeso" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoDataFabricacao">Data de Fabricação</label>
+        <input type="text" id="campoDataFabricacao" placeholder="01/01/26">
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoDataValidade">Data de Validade</label>
+        <input type="text" id="campoDataValidade" placeholder="01/01/26" required>
+      </div>
+
+      <div class="modal-botoes">
+        <button class="card-botao" id="btnSalvar" disabled>Salvar</button>
+        <button class="card-botao cancelar" id="btnCancelar">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
