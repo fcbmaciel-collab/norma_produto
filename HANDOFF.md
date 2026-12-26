@@ -86,6 +86,7 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 - Título: **"Norma do Produto"**. Tem a caixa "Numero da Carga" (2ª caixa foi suspensa pelo usuário — endpoint já existe).
 - Mostra **"Sem cargas no momento"** quando não há dados.
 - Tabela com 9 colunas: COD PRODUTO, DESC PRODUTO, NORMA, ALTURA, LARGURA, PROFUNDIDADE, PESO, DATA FABRICAÇÃO, DATA VALIDADE. COD PRODUTO = `SEQPRODUTO` e DESC PRODUTO = `DESCRICAO_1` (vindos do sync do admin); colunas de norma vêm da tabela `normas` (norma mais recente por produto) e são preenchidas pelo cliente.
+- **A tabela do admin tem as MESMAS 9 colunas** (desde o commit `ab2f331`): as 7 primeiras colunas de norma são carregadas do servidor via `GET /api/produtos` (sem parâmetro = todos) após cada sincronização; ao salvar no modal do admin, a linha é atualizada localmente. `/api/produtos?carga=X` filtra por carga; sem parâmetro retorna todos.
 - Linha clicável → mesma janela "Nova norma do Produto" (7 campos, validação idêntica ao admin); salvar → POST `/api/normas` → recarrega tabela. Responsiva (regras em styles.css @media 640px).
 
 ## 5. Preferências do usuário (não violar)
