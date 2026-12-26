@@ -204,6 +204,10 @@ const servidor = http.createServer(async (req, res) => {
 
     // --- Backup do banco de dados ---
     if (caminho === '/api/backup' && req.method === 'GET') {
+      // Grava o WAL no arquivo principal antes de copiar, senão o backup
+      // vem vazio/incompleto (dados ficam no arquivo -wal até o checkpoint)
+      try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) { /* ignora */ }
+
       if (!fs.existsSync(ARQUIVO_DB)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         return res.end('Banco de dados ainda não criado');
