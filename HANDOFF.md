@@ -21,7 +21,7 @@ Sistema **"Norma do Produto"** para verificação de normas de produtos:
 | Item | Situação |
 |---|---|
 | Código | ✅ Completo, testado localmente |
-| Git | ✅ Pushado em `https://github.com/fcbmaciel-collab/norma_produto.git` (branch `main`) |
+| Git | ✅ Pushado em `https://github.com/fcbmaciel-collab/norma_produto.git` (branch `main`, até `0a498ff` — opção (a) no ar, verificado em produção em 26/12/2026) |
 | Deploy Render | ✅ No ar em https://norma-produto.onrender.com (25/12/2026) — páginas e API verificadas |
 | Teste ponta-a-ponta | ⏳ Aguardando usuário carregar os `.txt` reais no `/admin` (admin → sync servidor → página cliente → salvar norma) |
 
@@ -115,7 +115,8 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 1. ~~Deploy no Render~~ ✅ **Concluído em 25/12/2026** — serviço em https://norma-produto.onrender.com.
 2. ⚠️ **Plano grátis do Render tem disco efêmero**: `normas.db` é recriado a cada deploy/restart. Mitigar com backup periódico via `GET /api/backup` ou Disk pago (~US$1/mês).
 3. Testar fluxo completo com dados reais: admin carrega .txt → sync → cliente vê cargas → modal salva norma. (Páginas e API já verificadas no ar; falta o teste com os arquivos do usuário.)
-4. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, domínio próprio, exibir solicitações pendentes na página do cliente.
+4. ~~exibir solicitações pendentes na página do cliente~~ ✅ Implementado como opção (a) em 26/12/2026 (push `0a498ff`, verificado no ar).
+5. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, domínio próprio.
 
 ## 6.1 Módulo: Solicitações de alteração de norma (26/12/2026 — formato final pedido pelo usuário)
 
