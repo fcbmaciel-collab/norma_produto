@@ -23,7 +23,7 @@ node server.js
 2. A verificação gera a lista de produtos sem norma e **sincroniza automaticamente com o servidor** (tabela `produtos_sem_norma`)
 3. A página do cliente (`/`) lê `GET /api/cargas` e preenche a caixa "Numero da Carga" (atualiza a cada 15 s). Sem dados, mostra **"Sem cargas no momento"**
 4. O salvamento da janela "Nova norma do Produto" (página do cliente) grava na tabela `normas` do servidor
-5. **Solicitações de alteração de norma**: na tabela do admin, cada linha tem o botão "📝 Solicitar alteração". A solicitação fica pendente e é marcada automaticamente como "atendida" quando uma norma do produto é salva no servidor
+5. **Solicitações de alteração de norma**: na seção do admin, o admin digita o "Código do produto" — o sistema busca no banco de dados (`Cad_log.txt`) pela coluna `SEQPRODUTO` e exibe a linha na tabela da seção (COD PRODUTO, DESC PRODUTO, NORMA, ALTURA, LARGURA, PROFUNDIDADE, PESO, DATA DE FABRICAÇÃO, DATA DE VALIDADE). O botão abaixo da tabela envia a solicitação; ela é marcada automaticamente como "atendida" quando uma norma do produto é salva no servidor
 
 ## API
 
@@ -34,7 +34,7 @@ node server.js
 | `/api/fornecedores` | GET | Lista de fornecedores distintos (reservado para a futura 2ª caixa) |
 | `/api/normas` | POST | Grava uma norma informada |
 | `/api/normas` | GET | Lista as normas gravadas (últimas 500) |
-| `/api/solicitacoes` | POST | Cria solicitação de alteração de norma `{seqproduto, descricao, normaSolicitada, motivo}` (módulo do admin) |
+| `/api/solicitacoes` | POST | Cria solicitação de alteração de norma `{seqproduto, descricao, norma, altura, largura, profundidade, peso, dataFabricacao, dataValidade}` (módulo do admin) |
 | `/api/solicitacoes` | GET | Lista as solicitações (últimas 300, mais recentes primeiro) |
 | `/api/solicitacoes/cancelar` | POST | Cancela uma solicitação pendente `{id}` |
 | `/api/backup` | GET | Baixa o arquivo `normas.db` (backup do banco) |

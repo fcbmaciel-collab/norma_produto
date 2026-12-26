@@ -77,7 +77,6 @@
               <th>PESO</th>
               <th>DATA FABRICAÇÃO</th>
               <th>DATA VALIDADE</th>
-              <th>AÇÃO</th>
             </tr>
           </thead>
           <tbody id="corpoTabela">
@@ -89,23 +88,40 @@
     <!-- Módulo: Solicitações de alteração de norma -->
     <section class="resultado-area" id="areaSolicitacoes">
       <h3 class="resultado-titulo">📝 Solicitações de alteração de norma</h3>
-      <p class="resultado-info" id="infoSolicitacoes">Nenhuma solicitação registrada.</p>
+
+      <!-- Caixa de texto: busca do código do produto no banco de dados (Cad_log.txt) -->
+      <div class="filtros">
+        <div class="campo-selecao campo-busca">
+          <label class="legenda" for="solBusca">Código do produto</label>
+          <input type="text" id="solBusca" placeholder="Digite o código (SEQPRODUTO)" autocomplete="off">
+        </div>
+      </div>
+
+      <p class="resultado-info" id="infoSolicitacoes">Informe o código do produto para buscar no banco de dados (Cad_log.txt).</p>
+
       <div class="tabela-wrapper tabela-wrapper-solicitacoes">
         <table class="tabela" id="tabelaSolicitacoes">
           <thead>
             <tr>
               <th>COD PRODUTO</th>
               <th>DESC PRODUTO</th>
-              <th>NORMA SOLICITADA</th>
-              <th>MOTIVO / OBSERVAÇÃO</th>
-              <th>STATUS</th>
-              <th>DATA</th>
-              <th>AÇÃO</th>
+              <th>NORMA</th>
+              <th>ALTURA</th>
+              <th>LARGURA</th>
+              <th>PROFUNDIDADE</th>
+              <th>PESO</th>
+              <th>DATA DE FABRICAÇÃO</th>
+              <th>DATA DE VALIDADE</th>
             </tr>
           </thead>
           <tbody id="corpoSolicitacoes">
           </tbody>
         </table>
+      </div>
+
+      <!-- Botão abaixo da tabela: envia a solicitação para a página do cliente -->
+      <div class="solicitacoes-acoes">
+        <button class="card-botao" id="btnSolEnviar" disabled>📝 Fazer solicitação</button>
       </div>
     </section>
   </main>
@@ -155,28 +171,6 @@
       <div class="modal-botoes">
         <button class="card-botao" id="btnSalvar" disabled>Salvar</button>
         <button class="card-botao cancelar" id="btnCancelar">Cancelar</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Janela modal: Solicitação de alteração de norma (módulo solicitações) -->
-  <div class="modal-overlay" id="solOverlay" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="solTitulo">
-      <h3 class="modal-titulo" id="solTitulo">Solicitação de alteração de norma</h3>
-      <p class="modal-produto" id="solProduto"></p>
-
-      <div class="modal-campo">
-        <label class="modal-legenda" for="solNorma">Norma solicitada</label>
-        <input type="text" id="solNorma" placeholder="9x10">
-      </div>
-      <div class="modal-campo">
-        <label class="modal-legenda" for="solMotivo">Motivo / Observação</label>
-        <input type="text" id="solMotivo" placeholder="ex.: norma desatualizada">
-      </div>
-
-      <div class="modal-botoes">
-        <button class="card-botao" id="btnSolEnviar" disabled>Solicitar</button>
-        <button class="card-botao cancelar" id="btnSolCancelar">Cancelar</button>
       </div>
     </div>
   </div>

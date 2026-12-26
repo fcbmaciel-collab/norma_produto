@@ -20,6 +20,7 @@ document.querySelectorAll('.menu-link').forEach((link) => {
 
 // ===== Estado dos arquivos =====
 let mapaNormas = new Map(); // chave: SEQPRODUTO -> valor: campo NORMA (ou '' se não houver)
+let mapaBancoCompleto = new Map(); // chave: SEQPRODUTO normalizado -> linha completa do banco de dados (Cad_log.txt)
 let produtosArquivo = [];   // registros do arquivo de pesquisa: { codigo, descricao }
 let produtosSemNormaAtual = []; // lista exibida na tabela (para o clique nas linhas)
 let arquivoBanco = null;
@@ -48,10 +49,19 @@ document.getElementById('inputArquivo').addEventListener('change', (evento) => {
     const { cabecalho, linhas } = parseTabela(ev.target.result);
 
     mapaNormas = new Map();
+    mapaBancoCompleto = new Map();
 
     // Índices das colunas do banco de dados
     const idxSeq = acharColuna(cabecalho, 'SEQPRODUTO');
     const idxNorma = acharColuna(cabecalho, 'NORMA');
+    // Índices usados pela busca do módulo "Solicitações de alteração de norma"
+    const idxDescCompleta = acharColuna(cabecalho, 'DESCCOMPLETA');
+    const idxAltura = acharColuna(cabecalho, 'ALTURA');
+    const idxLargura = acharColuna(cabecalho, 'LARGURA');
+    const idxProfundidade = acharColuna(cabecalho, 'PROFUNDIDADE');
+    const idxPeso = acharColuna(cabecalho, 'PESO');
+    const idxFabricacao = acharColuna(cabecalho, 'FABRIC');
+    const idxValidade = acharColuna(cabecalho, 'VALID');
 
     linhas.forEach((campos) => {
       // Pega o valor da coluna SEQPRODUTO da linha
@@ -60,8 +70,26 @@ document.getElementById('inputArquivo').addEventListener('change', (evento) => {
         // Guarda SEQPRODUTO -> valor do campo NORMA ('' se a coluna não existir ou estiver vazia)
         const norma = idxNorma >= 0 ? (campos[idxNorma] || '').trim() : '';
         mapaNormas.set(normalizar(seq), norma);
+
+        // Guarda a linha completa para a busca por código (módulo de solicitações)
+        const campo = (indice) => (indice >= 0 ? (campos[indice] || '').trim() : '');
+        mapaBancoCompleto.set(normalizar(seq), {
+          seqproduto: seq,
+          desccompleta: campo(idxDescCompleta),
+          norma,
+          altura: campo(idxAltura),
+          largura: campo(idxLargura),
+          profundidade: campo(idxProfundidade),
+          peso: campo(idxPeso),
+          dataFabricacao: campo(idxFabricacao),
+          dataValidade: campo(idxValidade),
+        });
       }
     });
+
+    // Avisa o módulo de solicitações que o banco foi (re)carregado,
+    // para que uma busca em andamento seja refeita, se houver valor na caixa
+    document.dispatchEvent(new CustomEvent('banco-carregado'));
 
     textoBanco.textContent = idxSeq >= 0
       ? `Banco carregado: ${arquivo.name} (${mapaNormas.size} registro(s) com SEQPRODUTO)`
@@ -402,19 +430,6 @@ function renderizarTabela() {
       linha.appendChild(celula);
     });
 
-    // Coluna AÇÃO: botão do módulo de solicitações (tratado por delegação
-    // de eventos em solicitacoes.js — não conflita com a regra de que a
-    // linha da tabela do admin não abre janela ao ser clicada)
-    const celulaAcao = document.createElement('td');
-    const btnSolicitar = document.createElement('button');
-    btnSolicitar.type = 'button';
-    btnSolicitar.className = 'card-botao btn-solicitar';
-    btnSolicitar.textContent = '📝 Solicitar alteração';
-    btnSolicitar.dataset.codigo = produto.codigo;
-    btnSolicitar.dataset.descricao = produto.descricao;
-    celulaAcao.appendChild(btnSolicitar);
-    linha.appendChild(celulaAcao);
-
     corpoTabela.appendChild(linha);
   });
 }
@@ -455,6 +470,19 @@ function normalizar(texto) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
 }
+
+// ===== API de busca usada pelo módulo solicitacoes.js =====
+// Retorna a linha completa do banco de dados (Cad_log.txt) cujo
+// SEQPRODUTO corresponde ao código informado, ou null se não houver.
+window.buscarNoBanco = function (codigo) {
+  const chave = normalizar(String(codigo || '').trim());
+  return mapaBancoCompleto.get(chave) || null;
+};
+
+// Indica se algum banco de dados já foi carregado
+window.temBancoCarregado = function () {
+  return mapaBancoCompleto.size > 0;
+};
 
 // ===== Verificação principal =====
 function executarVerificacao() {

@@ -1,240 +1,174 @@
 // =========================================================
 // Módulo: Solicitações de alteração de norma (somente admin)
 //
-// Arquitetura modular: este arquivo é independente de script.js.
-// Ele NÃO altera nenhuma função existente — apenas:
-//   1. Escuta (por delegação de eventos) os botões ".btn-solicitar"
-//      criados pela coluna AÇÃO da tabela do admin;
-//   2. Controla a própria janela modal (#solOverlay);
-//   3. Consulta/cancela solicitações na API (/api/solicitacoes).
+// Fluxo (definido pelo usuário em 26/12/2026):
+//   1. O admin digita um código na caixa "Código do produto";
+//   2. O código é buscado no banco de dados (Cad_log.txt), na coluna
+//      SEQPRODUTO — a busca usa window.buscarNoBanco(), exposto por
+//      script.js quando o arquivo é carregado;
+//   3. Se encontrado, a tabela da seção é carregada com os dados da
+//      linha pesquisada:
+//        COD PRODUTO  ← SEQPRODUTO
+//        DESC PRODUTO  ← DESCCOMPLETA
+//        NORMA         ← NORMA
+//        ALTURA        ← ALTURA
+//        LARGURA       ← LARGURA
+//        PROFUNDIDADE  ← PROFUNDIDADE
+//        PESO          ← PESO
+//        DATA DE FABRICAÇÃO / DATA DE VALIDADE ← colunas do próprio arquivo
+//      Se NÃO encontrado, informa que o arquivo pode estar incorreto;
+//   4. O botão abaixo da tabela envia a solicitação para o servidor
+//      (POST /api/solicitacoes), de forma que chegue à página do cliente.
 //
-// Endpoints usados (definidos em server.js):
-//   POST /api/solicitacoes        → criar solicitação
-//   GET  /api/solicitacoes       → listar solicitações
-//   POST /api/solicitacoes/cancelar → cancelar solicitação pendente
-//
-// Regra de negócio: quando uma norma do produto é salva (pela página
-// do cliente ou por qualquer POST /api/normas), o servidor marca
-// automaticamente as solicitações pendentes do produto como "atendida".
+// Modularidade: este arquivo é independente — não altera nenhuma função
+// de script.js; consome apenas a API de busca global (buscarNoBanco /
+// temBancoCarregado) e o evento "banco-carregado".
 // =========================================================
 
 (function () {
   'use strict';
 
-  // ===== Referências de elementos (todas com prefixo "sol" para
-  // evitar conflito com os IDs da página) =====
-  const corpoTabelaAdmin = document.getElementById('corpoTabela');
-  const corpoSolicitacoes = document.getElementById('corpoSolicitacoes');
+  // ===== Referências de elementos (prefixo "sol" para evitar conflito) =====
+  const solBusca = document.getElementById('solBusca');
   const infoSolicitacoes = document.getElementById('infoSolicitacoes');
-  const solOverlay = document.getElementById('solOverlay');
-  const solProduto = document.getElementById('solProduto');
-  const solNorma = document.getElementById('solNorma');
-  const solMotivo = document.getElementById('solMotivo');
+  const corpoSolicitacoes = document.getElementById('corpoSolicitacoes');
   const btnSolEnviar = document.getElementById('btnSolEnviar');
-  const btnSolCancelar = document.getElementById('btnSolCancelar');
 
-  // Estado do módulo: produto em edição na janela
-  let solicitacaoAtual = null; // { codigo, descricao }
+  if (!solBusca || !corpoSolicitacoes || !btnSolEnviar) return; // página sem o módulo
 
-  // ===== Delegação de eventos: botão "📝 Solicitar alteração" da tabela admin =====
-  // (a tabela do admin continua sem abrir janela ao clicar na linha —
-  // só o botão específico abre a janela de solicitação)
-  if (corpoTabelaAdmin) {
-    corpoTabelaAdmin.addEventListener('click', (evento) => {
-      const botao = evento.target.closest('.btn-solicitar');
-      if (!botao) return;
-      evento.stopPropagation(); // não dispara outras ações de linha
-      abrirSolicitacao({
-        codigo: botao.dataset.codigo || '',
-        descricao: botao.dataset.descricao || '',
-      });
+  // Estado: produto encontrado pela busca (ou null)
+  let produtoAtual = null;
+  let temporizadorBusca = null;
+
+  // ===== Busca por código =====
+  function executarBusca() {
+    const codigo = solBusca.value.trim();
+
+    // Caixa vazia: limpa a tabela
+    if (codigo === '') {
+      produtoAtual = null;
+      corpoSolicitacoes.innerHTML = '';
+      btnSolEnviar.disabled = true;
+      infoSolicitacoes.textContent =
+        'Informe o código do produto para buscar no banco de dados (Cad_log.txt).';
+      return;
+    }
+
+    // Sem banco carregado ainda
+    if (!window.temBancoCarregado || !window.temBancoCarregado()) {
+      produtoAtual = null;
+      corpoSolicitacoes.innerHTML = '';
+      btnSolEnviar.disabled = true;
+      infoSolicitacoes.textContent =
+        '⚠️ Carregue o banco de dados (Cad_log.txt) antes de buscar um código.';
+      return;
+    }
+
+    const produto = window.buscarNoBanco(codigo);
+
+    if (!produto) {
+      // Código não encontrado no banco de dados
+      produtoAtual = null;
+      corpoSolicitacoes.innerHTML = '';
+      btnSolEnviar.disabled = true;
+      infoSolicitacoes.textContent =
+        `❌ Código "${codigo}" não encontrado. Verifique se o banco de dados (Cad_log.txt) está correto.`;
+      return;
+    }
+
+    // Produto encontrado: carrega a tabela com os dados da linha pesquisada
+    produtoAtual = produto;
+    renderizarProduto(produto);
+    btnSolEnviar.disabled = false;
+    infoSolicitacoes.textContent = '✅ Produto encontrado. Confira os dados e use o botão abaixo da tabela para fazer a solicitação.';
+  }
+
+  // Busca com pequeno atraso (evita buscar a cada tecla digitada)
+  solBusca.addEventListener('input', () => {
+    clearTimeout(temporizadorBusca);
+    temporizadorBusca = setTimeout(executarBusca, 300);
+  });
+
+  // Enter também executa a busca na hora
+  solBusca.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Enter') {
+      clearTimeout(temporizadorBusca);
+      executarBusca();
+    }
+  });
+
+  // Se o banco de dados for recarregado e a caixa tiver valor, refaz a busca
+  document.addEventListener('banco-carregado', () => {
+    if (solBusca.value.trim() !== '') executarBusca();
+  });
+
+  // ===== Tabela da seção (uma linha com os dados do produto pesquisado) =====
+  function renderizarProduto(produto) {
+    corpoSolicitacoes.innerHTML = '';
+
+    const linha = document.createElement('tr');
+    const valores = [
+      produto.seqproduto || '',        // COD PRODUTO  ← SEQPRODUTO
+      produto.desccompleta || '',      // DESC PRODUTO  ← DESCCOMPLETA
+      produto.norma || '',              // NORMA
+      produto.altura || '',             // ALTURA
+      produto.largura || '',            // LARGURA
+      produto.profundidade || '',       // PROFUNDIDADE
+      produto.peso || '',               // PESO
+      produto.dataFabricacao || '',     // DATA DE FABRICAÇÃO
+      produto.dataValidade || '',       // DATA DE VALIDADE
+    ];
+
+    valores.forEach((valor) => {
+      const celula = document.createElement('td');
+      celula.textContent = valor;
+      linha.appendChild(celula);
     });
+
+    corpoSolicitacoes.appendChild(linha);
   }
 
-  // ===== Janela modal de solicitação =====
-  function abrirSolicitacao(produto) {
-    if (!produto || !produto.codigo) return;
-    solicitacaoAtual = produto;
-
-    // Limpa os campos e mostra qual produto está sendo solicitado
-    solNorma.value = '';
-    solMotivo.value = '';
-    solProduto.textContent = produto.descricao
-      ? `Produto: ${produto.codigo} — ${produto.descricao}`
-      : `Produto: ${produto.codigo}`;
-
-    atualizarBotaoEnviar();
-    solOverlay.hidden = false;
-    solNorma.focus();
-  }
-
-  function fecharSolicitacao() {
-    solOverlay.hidden = true;
-    solicitacaoAtual = null;
-  }
-
-  // O botão "Solicitar" só habilita com ao menos um campo preenchido
-  // (norma solicitada OU motivo/observação)
-  function atualizarBotaoEnviar() {
-    const temAlgumDado =
-      solNorma.value.trim() !== '' || solMotivo.value.trim() !== '';
-    btnSolEnviar.disabled = !temAlgumDado;
-  }
-
-  solNorma.addEventListener('input', atualizarBotaoEnviar);
-  solMotivo.addEventListener('input', atualizarBotaoEnviar);
-
-  // Enviar solicitação
+  // ===== Botão: fazer a solicitação (para a página do cliente) =====
   btnSolEnviar.addEventListener('click', async () => {
-    if (btnSolEnviar.disabled || !solicitacaoAtual) return;
+    if (!produtoAtual) return;
 
-    const dados = {
-      seqproduto: solicitacaoAtual.codigo,
-      descricao: solicitacaoAtual.descricao,
-      normaSolicitada: solNorma.value.trim(),
-      motivo: solMotivo.value.trim(),
-    };
-
-    btnSolEnviar.disabled = true; // evita duplo clique
+    btnSolEnviar.disabled = true;
+    const textoOriginal = btnSolEnviar.textContent;
+    btnSolEnviar.textContent = 'Enviando...';
 
     try {
       const resposta = await fetch('/api/solicitacoes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dados),
+        body: JSON.stringify({
+          seqproduto: produtoAtual.seqproduto,
+          descricao: produtoAtual.desccompleta,
+          norma: produtoAtual.norma,
+          altura: produtoAtual.altura,
+          largura: produtoAtual.largura,
+          profundidade: produtoAtual.profundidade,
+          peso: produtoAtual.peso,
+          dataFabricacao: produtoAtual.dataFabricacao,
+          dataValidade: produtoAtual.dataValidade,
+        }),
       });
       const resultado = await resposta.json();
 
       if (!resultado.ok) {
-        btnSolEnviar.disabled = false;
         alert(resultado.erro || 'Erro ao registrar a solicitação.');
+        btnSolEnviar.textContent = textoOriginal;
+        btnSolEnviar.disabled = !produtoAtual;
         return;
       }
 
-      fecharSolicitacao();
-      await carregarSolicitacoes(); // atualiza a lista na hora
+      infoSolicitacoes.textContent =
+        `✅ Solicitação do produto ${produtoAtual.seqproduto} registrada e enviada para a página do cliente.`;
+      btnSolEnviar.textContent = textoOriginal;
+      // Mantém o botão habilitado: o admin pode solicitar novamente, se precisar
     } catch (erro) {
-      btnSolEnviar.disabled = false;
       alert('Não foi possível conectar ao servidor.');
+      btnSolEnviar.textContent = textoOriginal;
+      btnSolEnviar.disabled = !produtoAtual;
     }
   });
-
-  // Cancelar: fecha a janela imediatamente
-  btnSolCancelar.addEventListener('click', fecharSolicitacao);
-
-  // Clicar fora da janela também fecha
-  solOverlay.addEventListener('click', (evento) => {
-    if (evento.target === solOverlay) fecharSolicitacao();
-  });
-
-  // Tecla ESC fecha esta janela (não interfere na outra janela da página:
-  // o handler do script.js verifica apenas o próprio overlay)
-  document.addEventListener('keydown', (evento) => {
-    if (evento.key === 'Escape' && !solOverlay.hidden) fecharSolicitacao();
-  });
-
-  // ===== Lista de solicitações =====
-  async function carregarSolicitacoes() {
-    try {
-      const resposta = await fetch('/api/solicitacoes');
-      const resultado = await resposta.json();
-      if (!resultado.ok) return;
-      renderizarSolicitacoes(resultado.solicitacoes || []);
-    } catch (erro) {
-      // Sem servidor: mantém a última lista exibida
-    }
-  }
-
-  function renderizarSolicitacoes(solicitacoes) {
-    if (!corpoSolicitacoes) return;
-    corpoSolicitacoes.innerHTML = '';
-
-    if (solicitacoes.length === 0) {
-      infoSolicitacoes.textContent = 'Nenhuma solicitação registrada.';
-      return;
-    }
-
-    const pendentes = solicitacoes.filter((s) => s.status === 'pendente').length;
-    infoSolicitacoes.textContent =
-      `📝 ${solicitacoes.length} solicitação(ões) — ${pendentes} pendente(s).` +
-      ' As solicitações pendentes são marcadas como "atendida" automaticamente quando uma norma do produto é salva.';
-
-    solicitacoes.forEach((solicitacao) => {
-      const linha = document.createElement('tr');
-
-      const valores = [
-        solicitacao.seqproduto || '',
-        solicitacao.descricao || '',
-        solicitacao.norma_solicitada || '—',
-        solicitacao.motivo || '—',
-      ];
-      valores.forEach((valor) => {
-        const celula = document.createElement('td');
-        celula.textContent = valor;
-        linha.appendChild(celula);
-      });
-
-      // Status (badge)
-      const celulaStatus = document.createElement('td');
-      const badge = document.createElement('span');
-      badge.className =
-        'badge-status ' +
-        (solicitacao.status === 'pendente' ? 'badge-pendente' : 'badge-atendida');
-      badge.textContent =
-        solicitacao.status === 'pendente' ? 'Pendente' : 'Atendida';
-      celulaStatus.appendChild(badge);
-      linha.appendChild(celulaStatus);
-
-      // Data de criação
-      const celulaData = document.createElement('td');
-      celulaData.textContent = solicitacao.criado_em || '';
-      linha.appendChild(celulaData);
-
-      // Ação: cancelar somente solicitações pendentes
-      const celulaAcao = document.createElement('td');
-      if (solicitacao.status === 'pendente') {
-        const btnCancelar = document.createElement('button');
-        btnCancelar.type = 'button';
-        btnCancelar.className = 'card-botao cancelar btn-cancelar-solicitacao';
-        btnCancelar.textContent = 'Cancelar';
-        btnCancelar.dataset.id = String(solicitacao.id);
-        celulaAcao.appendChild(btnCancelar);
-      } else {
-        celulaAcao.textContent = '—';
-      }
-      linha.appendChild(celulaAcao);
-
-      corpoSolicitacoes.appendChild(linha);
-    });
-  }
-
-  // Delegação: botão "Cancelar" da lista de solicitações
-  if (corpoSolicitacoes) {
-    corpoSolicitacoes.addEventListener('click', async (evento) => {
-      const botao = evento.target.closest('.btn-cancelar-solicitacao');
-      if (!botao) return;
-
-      // Confirmação para operação destrutiva
-      if (!confirm('Cancelar esta solicitação?')) return;
-
-      try {
-        const resposta = await fetch('/api/solicitacoes/cancelar', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: Number(botao.dataset.id) }),
-        });
-        const resultado = await resposta.json();
-        if (!resultado.ok) {
-          alert(resultado.erro || 'Não foi possível cancelar.');
-        }
-        await carregarSolicitacoes();
-      } catch (erro) {
-        alert('Não foi possível conectar ao servidor.');
-      }
-    });
-  }
-
-  // Atualização ao vivo (mesmo intervalo das outras atualizações da página)
-  carregarSolicitacoes();
-  setInterval(carregarSolicitacoes, 15000);
 })();

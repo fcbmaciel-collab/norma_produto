@@ -58,6 +58,21 @@ db.exec(`
   );
 `);
 
+// Migração defensiva: bancos criados antes de 26/12/2026 não têm as colunas
+// completas do produto — adiciona as que faltarem (erro = coluna já existe)
+const colunasSolicitacoes = [
+  'norma TEXT',
+  'altura TEXT',
+  'largura TEXT',
+  'profundidade TEXT',
+  'peso TEXT',
+  'data_fabricacao TEXT',
+  'data_validade TEXT',
+];
+for (const coluna of colunasSolicitacoes) {
+  try { db.exec(`ALTER TABLE solicitacoes_norma ADD COLUMN ${coluna}`); } catch (e) { /* já existe */ }
+}
+
 const stmts = {
   limparProdutos: db.prepare('DELETE FROM produtos_sem_norma'),
   inserirProduto: db.prepare(
@@ -81,8 +96,10 @@ const stmts = {
   listarNormas: db.prepare('SELECT * FROM normas ORDER BY id DESC LIMIT 500'),
   // ===== Módulo: Solicitações de alteração de norma =====
   criarSolicitacao: db.prepare(`
-    INSERT INTO solicitacoes_norma (seqproduto, descricao, norma_solicitada, motivo)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO solicitacoes_norma
+      (seqproduto, descricao, norma_solicitada, motivo,
+       norma, altura, largura, profundidade, peso, data_fabricacao, data_validade)
+    VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, ?)
   `),
   listarSolicitacoes: db.prepare(`
     SELECT * FROM solicitacoes_norma ORDER BY id DESC LIMIT 300
@@ -237,22 +254,23 @@ const servidor = http.createServer(async (req, res) => {
     // ===== Módulo: Solicitações de alteração de norma (admin) =====
 
     // Criar solicitação (o admin pode solicitar a qualquer hora)
+    // Carga aceita (novo formato): {seqproduto, descricao, norma, altura, largura,
+    // profundidade, peso, dataFabricacao, dataValidade} — dados da linha do Cad_log.txt
     if (caminho === '/api/solicitacoes' && req.method === 'POST') {
       const dados = JSON.parse((await lerCorpo(req)) || '{}');
       const seq = String(dados.seqproduto || '').trim();
       if (!seq) return enviarJSON(res, 400, { ok: false, erro: 'Informe o código do produto.' });
 
-      const normaSolicitada = String(dados.normaSolicitada || '').trim();
-      const motivo = String(dados.motivo || '').trim();
-      if (!normaSolicitada && !motivo) {
-        return enviarJSON(res, 400, { ok: false, erro: 'Informe a norma solicitada ou o motivo da alteração.' });
-      }
-
       const resultado = stmts.criarSolicitacao.run(
         seq,
         String(dados.descricao || '').trim(),
-        normaSolicitada,
-        motivo
+        String(dados.norma || '').trim(),
+        String(dados.altura || '').trim(),
+        String(dados.largura || '').trim(),
+        String(dados.profundidade || '').trim(),
+        String(dados.peso || '').trim(),
+        String(dados.dataFabricacao || '').trim(),
+        String(dados.dataValidade || '').trim()
       );
       return enviarJSON(res, 200, { ok: true, id: Number(resultado.lastInsertRowid) });
     }

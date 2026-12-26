@@ -117,12 +117,14 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 3. Testar fluxo completo com dados reais: admin carrega .txt → sync → cliente vê cargas → modal salva norma. (Páginas e API já verificadas no ar; falta o teste com os arquivos do usuário.)
 4. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, domínio próprio, exibir solicitações pendentes na página do cliente.
 
-## 6.1 Módulo: Solicitações de alteração de norma (26/12/2026)
+## 6.1 Módulo: Solicitações de alteração de norma (26/12/2026 — formato final pedido pelo usuário)
 
-- **Admin**: nova coluna "AÇÃO" na tabela de verificação, com botão "📝 Solicitar alteração" por linha → abre modal próprio (`#solOverlay`, IDs com prefixo `sol`) com 2 campos: "Norma solicitada" (placeholder "9x10") e "Motivo / Observação". Botão "Solicitar" só habilita com ao menos um campo preenchido. Nova seção abaixo da tabela lista as solicitações com badges de status (Pendente/Atendida) e botão Cancelar (com confirmação) apenas nas pendentes.
-- **Lógica de negócio**: solicitar é registrado como 'pendente'; quando qualquer norma do produto é salva (`POST /api/normas`), o servidor marca automaticamente as pendentes do produto como 'atendida'.
-- **Modularidade**: tudo em `public/solicitacoes.js` (IIFE independente, event delegation em `#corpoTabela` e `#corpoSolicitacoes`, polling próprio de 15 s). Em `script.js` foi feito apenas o acréscimo da célula AÇÃO em `renderizarTabela`. A regra "admin não abre janela ao clicar na linha" foi preservada (só o botão abre a janela).
-- **Cliente**: sem alterações (não vê as solicitações — possibilidade futura, não aprovada).
+- **Arquivos reais que o usuário vai usar**: banco de dados de pesquisa = **`Cad_log.txt`**; arquivo dos produtos a analisar = **`critica.txt`**. O sistema não depende dos nomes (o admin seleciona os arquivos), mas as mensagens da UI citam os nomes.
+- **Admin (seção "Solicitações de alteração de norma")**: caixa de texto "Código do produto" → digitar um código busca no banco de dados (Cad_log.txt) pela coluna `SEQPRODUTO` (busca com atraso de 300 ms + Enter). Não encontrado → mensagem "verifique se o banco de dados (Cad_log.txt) está correto". Encontrado → tabela da seção carrega 1 linha com 9 colunas: COD PRODUTO ← `SEQPRODUTO`, DESC PRODUTO ← `DESCCOMPLETA`, NORMA ← `NORMA`, ALTURA, LARGURA, PROFUNDIDADE, PESO, DATA DE FABRICAÇÃO (coluna contendo "FABRIC"), DATA DE VALIDADE (contendo "VALID").
+- **Botão abaixo da tabela** ("📝 Fazer solicitação", habilita só com produto encontrado) → `POST /api/solicitacoes` com os dados completos da linha → salva em `solicitacoes_norma` (status 'pendente').
+- **Lógica de negócio**: quando uma norma do produto é salva (`POST /api/normas`), as pendentes do produto viram 'atendida' automaticamente.
+- **Modularidade**: `public/solicitacoes.js` (IIFE) consome a API global exposta por `script.js`: `window.buscarNoBanco(codigo)` e `window.temBancoCarregado()`, mais o evento `banco-carregado` (dispatch quando o Cad_log é (re)carregado — a busca em andamento é refeita). A coluna AÇÃO da tabela principal e o modal antigo foram **removidos** (pedido do usuário em 26/12/2026).
+- **Cliente**: sem alterações ainda — **pendente**: o usuário ainda vai definir como a página cliente deve exibir/receber as solicitações (pergunta feita; aguardando resposta).
 
 ## 7. Estrutura de arquivos
 

@@ -645,40 +645,46 @@ body {
   overflow-y: auto;
 }
 
-/* Botão da coluna AÇÃO da tabela do admin */
-.btn-solicitar {
-  padding: 6px 12px;
-  font-size: 0.82rem;
-  white-space: nowrap;
+/* Caixa de texto "Código do produto" (mesmo visual das caixas de seleção) */
+.campo-busca input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  font-size: 1rem;
+  color: var(--texto-principal);
+  background: var(--fundo-secundario);
+  transition: border-color var(--transicao), box-shadow var(--transicao);
 }
 
-/* Botão cancelar da lista de solicitações (reusa .cancelar) */
-.btn-cancelar-solicitacao {
-  padding: 6px 12px;
-  font-size: 0.82rem;
-  white-space: nowrap;
+.campo-busca input[type="text"]:hover {
+  border-color: var(--borda-forte);
 }
 
-/* Indicadores de status */
-.badge-status {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+.campo-busca input[type="text"]:focus {
+  outline: none;
+  border-color: var(--primaria);
+  box-shadow: 0 0 0 3px var(--primaria-fraca);
 }
 
-.badge-pendente {
-  color: var(--atencao);
-  background: rgba(245, 158, 11, 0.12);
-  border: 1px solid rgba(245, 158, 11, 0.35);
+/* Botão "Fazer solicitação", abaixo da tabela da seção */
+.solicitacoes-acoes {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 
-.badge-atendida {
-  color: var(--sucesso);
-  background: rgba(34, 197, 94, 0.12);
-  border: 1px solid rgba(34, 197, 94, 0.35);
+@media (max-width: 640px) {
+  .campo-busca input[type="text"] {
+    width: 100%;
+    padding: 12px;
+    font-size: 16px; /* evita zoom automático no iOS */
+  }
+
+  .solicitacoes-acoes .card-botao {
+    width: 100%;
+  }
 }
 
 @media (max-width: 640px) {
