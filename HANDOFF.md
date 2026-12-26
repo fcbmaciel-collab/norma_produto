@@ -124,7 +124,7 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 - **Botão abaixo da tabela** ("📝 Fazer solicitação", habilita só com produto encontrado) → `POST /api/solicitacoes` com os dados completos da linha → salva em `solicitacoes_norma` (status 'pendente').
 - **Lógica de negócio**: quando uma norma do produto é salva (`POST /api/normas`), as pendentes do produto viram 'atendida' automaticamente.
 - **Modularidade**: `public/solicitacoes.js` (IIFE) consome a API global exposta por `script.js`: `window.buscarNoBanco(codigo)` e `window.temBancoCarregado()`, mais o evento `banco-carregado` (dispatch quando o Cad_log é (re)carregado — a busca em andamento é refeita). A coluna AÇÃO da tabela principal e o modal antigo foram **removidos** (pedido do usuário em 26/12/2026).
-- **Cliente**: sem alterações ainda — **pendente**: o usuário ainda vai definir como a página cliente deve exibir/receber as solicitações (pergunta feita; aguardando resposta).
+- **Cliente (opção (a) aprovada em 26/12/2026)**: `GET /api/produtos` (sem parâmetro carga) agora mescla as solicitações **pendentes** do admin na resposta — o produto solicitado aparece automaticamente na tabela existente da página cliente (carga/fornecedor vazios, demais colunas com os dados da solicitação). Sem duplicar produto que já está em `produtos_sem_norma`; quando o cliente salva a norma, a solicitação vira 'atendida' e o produto some da tabela. `cliente.js` não precisou de alteração. Ao filtrar por uma carga específica, solicitações não aparecem (não têm carga).
 
 ## 7. Estrutura de arquivos
 

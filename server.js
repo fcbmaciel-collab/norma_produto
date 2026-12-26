@@ -107,6 +107,14 @@ const stmts = {
   cancelarSolicitacao: db.prepare(`
     DELETE FROM solicitacoes_norma WHERE id = ? AND status = 'pendente'
   `),
+  // Opção (a): produtos com solicitação pendente aparecem na tabela do cliente
+  solicitacoesPendentes: db.prepare(`
+    SELECT seqproduto, descricao, norma, altura, largura, profundidade, peso,
+           data_fabricacao, data_validade
+    FROM solicitacoes_norma
+    WHERE status = 'pendente'
+    ORDER BY seqproduto
+  `),
   // Ao salvar uma norma, as solicitações pendentes do produto são marcadas como atendidas
   resolverSolicitacoes: db.prepare(`
     UPDATE solicitacoes_norma
@@ -218,8 +226,31 @@ const servidor = http.createServer(async (req, res) => {
     if (caminho === '/api/produtos' && req.method === 'GET') {
       const url = new URL(req.url, `http://${req.headers.host}`);
       const carga = (url.searchParams.get('carga') || '').trim();
-      // Com carga: filtra pela carga; sem carga: todos os produtos
-      const linhas = carga ? stmts.produtosPorCarga.all(carga) : stmts.produtosTodos.all();
+      // Com carga: filtra pela carga; sem carga: todos os produtos.
+      // Opção (a): solicitações pendentes do admin também aparecem aqui
+      // (produtos sem norma solicitados), desde que ainda não estejam na
+      // base da verificação (sem duplicar a mesma linha).
+      let linhas = carga ? stmts.produtosPorCarga.all(carga) : stmts.produtosTodos.all();
+      if (!carga) {
+        const vistos = new Set(linhas.map((p) => p.seqproduto));
+        for (const s of stmts.solicitacoesPendentes.all()) {
+          if (vistos.has(s.seqproduto)) continue;
+          vistos.add(s.seqproduto);
+          linhas.push({
+            seqproduto: s.seqproduto,
+            descricao: s.descricao || '',
+            carga: '',
+            fornecedor: '',
+            norma: s.norma || '',
+            altura: s.altura || '',
+            largura: s.largura || '',
+            profundidade: s.profundidade || '',
+            peso: s.peso || '',
+            data_fabricacao: s.data_fabricacao || '',
+            data_validade: s.data_validade || '',
+          });
+        }
+      }
       return enviarJSON(res, 200, { ok: true, produtos: linhas });
     }
 
