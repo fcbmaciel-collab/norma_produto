@@ -253,7 +253,12 @@ function servirArquivo(res, nomeArquivo) {
   const tipo = TIPOS[extensao] || 'application/octet-stream';
   const conteudo = fs.readFileSync(caminhoCompleto);
 
-  res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': conteudo.length });
+  res.writeHead(200, {
+    'Content-Type': tipo,
+    'Content-Length': conteudo.length,
+    // Evita que o navegador sirva versões antigas de HTML/CSS/JS
+    'Cache-Control': 'no-cache',
+  });
   res.end(conteudo);
 }
 

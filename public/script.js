@@ -443,6 +443,13 @@ async function atualizarNormasSalvas() {
 selCarga.addEventListener('change', renderizarTabela);
 selFornecedor.addEventListener('change', renderizarTabela);
 
+// Atualização ao vivo das normas salvas pelo cliente (a cada 15 s),
+// assim a tabela do admin reflete o que foi cadastrado na página do cliente
+// sem precisar rodar a verificação de novo.
+setInterval(() => {
+  if (produtosSemNormaAtual.length > 0) atualizarNormasSalvas();
+}, 15000);
+
 // Normalização para comparação flexível (minúsculas, sem acentos)
 function normalizar(texto) {
   return texto
