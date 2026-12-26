@@ -89,6 +89,12 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 - **A tabela do admin tem as MESMAS 9 colunas** (desde o commit `ab2f331`): as 7 primeiras colunas de norma são carregadas do servidor via `GET /api/produtos` (sem parâmetro = todos) após cada sincronização; ao salvar no modal do admin, a linha é atualizada localmente. `/api/produtos?carga=X` filtra por carga; sem parâmetro retorna todos.
 - Linha clicável → mesma janela "Nova norma do Produto" (7 campos, validação idêntica ao admin); salvar → POST `/api/normas` → recarrega tabela. Responsiva (regras em styles.css @media 640px).
 
+## 4.1 Identidade visual — DARK PREMIUM (desde 26/12/2026)
+
+- Paleta em CSS Custom Properties (`:root` em styles.css): fundo `#0B0F19`, superfícies `#161E2E`/`#1C2738`, primária `#6366F1`, secundária `#8B5CF6`, sucesso `#22C55E`, atenção `#F59E0B`, erro `#EF4444`, bordas `#263244`.
+- Referências: Linear/Vercel/Stripe. Header com blur, logo em gradiente, cards com borda+sombra, tabelas com thead elevado e sticky, modal com animações, scrollbars finas, focos com anel indigo.
+- O redesign foi feito SOMENTE em styles.css (nenhum HTML/JS alterado) — todas as classes originais foram preservadas. Regra do usuário: preservar funcionalidade antes de estética; não recriar o sistema sem necessidade.
+
 ## 5. Preferências do usuário (não violar)
 
 - Toda a comunicação e UI em **português brasileiro**.
