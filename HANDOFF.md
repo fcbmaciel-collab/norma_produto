@@ -2,6 +2,8 @@
 
 > Documento-resumo do projeto completo. Feito para servir de contexto em novas sessões
 > ou ao migrar o trabalho para outro projeto. Última atualização: 25/12/2026.
+>
+> 🌐 **Produção**: https://norma-produto.onrender.com (Cliente: `/` · Admin: `/admin`)
 
 ## 1. O que é o projeto
 
@@ -20,8 +22,8 @@ Sistema **"Norma do Produto"** para verificação de normas de produtos:
 |---|---|
 | Código | ✅ Completo, testado localmente |
 | Git | ✅ Commit `41c4af8` pushado em `https://github.com/fcbmaciel-collab/norma_produto.git` |
-| Deploy Render | ⏳ Pendente — usuário ainda não criou o serviço no Render |
-| Teste ponta-a-ponta | ⏳ Pendente (admin → sync servidor → página cliente → salvar norma) |
+| Deploy Render | ✅ No ar em https://norma-produto.onrender.com (25/12/2026) — páginas e API verificadas |
+| Teste ponta-a-ponta | ⏳ Aguardando usuário carregar os `.txt` reais no `/admin` (admin → sync servidor → página cliente → salvar norma) |
 
 ## 3. Arquitetura
 
@@ -94,9 +96,9 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 
 ## 6. Próximos passos
 
-1. **Deploy no Render**: New → Web Service → conectar repo `norma_produto`. Node vem de `engines` (>=22.13.0). Start: `node server.js`.
+1. ~~Deploy no Render~~ ✅ **Concluído em 25/12/2026** — serviço em https://norma-produto.onrender.com.
 2. ⚠️ **Plano grátis do Render tem disco efêmero**: `normas.db` é recriado a cada deploy/restart. Mitigar com backup periódico via `GET /api/backup` ou Disk pago (~US$1/mês).
-3. Testar fluxo completo: admin carrega .txt → sync → cliente vê cargas → modal salva norma.
+3. Testar fluxo completo com dados reais: admin carrega .txt → sync → cliente vê cargas → modal salva norma. (Páginas e API já verificadas no ar; falta o teste com os arquivos do usuário.)
 4. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, 2ª caixa (fornecedor) na página do cliente, domínio próprio.
 
 ## 7. Estrutura de arquivos
