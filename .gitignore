@@ -1,0 +1,7 @@
+# Banco de dados SQLite (dados de produção)
+normas.db
+normas.db-wal
+normas.db-shm
+
+# Dependências (se adicionadas no futuro)
+node_modules/

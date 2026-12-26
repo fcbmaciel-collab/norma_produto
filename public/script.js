@@ -28,6 +28,7 @@ let arquivoProdutos = null;
 const textoBanco = document.querySelector('#btnArquivo').previousElementSibling;
 const textoProdutos = document.querySelector('#btnProdutos').previousElementSibling;
 const resultadoInfo = document.getElementById('resultadoInfo');
+const statusSinc = document.getElementById('statusSinc');
 const corpoTabela = document.getElementById('corpoTabela');
 const selCarga = document.getElementById('selCarga');
 const selFornecedor = document.getElementById('selFornecedor');
@@ -236,11 +237,13 @@ camposObrigatorios.forEach((campo) => {
   campo.addEventListener('input', atualizarBotaoSalvar);
 });
 
-// Salvar: valida, grava e fecha a janela
-btnSalvar.addEventListener('click', () => {
+// Salvar: valida, grava no banco de dados (servidor) e fecha a janela
+btnSalvar.addEventListener('click', async () => {
   if (btnSalvar.disabled || !produtoSelecionado) return;
 
   const norma = {
+    seqproduto: produtoSelecionado.codigo,
+    descricao: produtoSelecionado.descricao,
     norma: document.getElementById('campoNorma').value.trim(),
     altura: document.getElementById('campoAltura').value.trim(),
     largura: document.getElementById('campoLargura').value.trim(),
@@ -250,18 +253,29 @@ btnSalvar.addEventListener('click', () => {
     dataValidade: document.getElementById('campoDataValidade').value.trim(),
   };
 
-  // Guarda a norma do produto (chave: código do produto normalizado)
-  const chave = normalizar(produtoSelecionado.codigo);
+  btnSalvar.disabled = true;
+
   try {
-    localStorage.setItem(`norma:${chave}`, JSON.stringify(norma));
+    const resposta = await fetch('/api/normas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(norma),
+    });
+    const resultado = await resposta.json();
+
+    if (!resultado.ok) {
+      btnSalvar.disabled = false;
+      alert(resultado.erro || 'Erro ao salvar no banco de dados.');
+      return;
+    }
+
+    // Atualiza o mapa local para que o produto conste como "com norma"
+    mapaNormas.set(normalizar(norma.seqproduto), norma.norma);
+    fecharModal();
   } catch (erro) {
-    console.warn('Não foi possível salvar no localStorage:', erro);
+    btnSalvar.disabled = false;
+    alert('Não foi possível conectar ao servidor.');
   }
-
-  // Atualiza o mapa para que o produto conste como "com norma"
-  mapaNormas.set(chave, norma.norma);
-
-  fecharModal();
 });
 
 // Cancelar: fecha a janela imediatamente
@@ -276,6 +290,33 @@ modalOverlay.addEventListener('click', (evento) => {
 document.addEventListener('keydown', (evento) => {
   if (evento.key === 'Escape' && !modalOverlay.hidden) fecharModal();
 });
+
+// ===== Envia o resultado da verificação para o servidor =====
+async function sincronizarServidor(semNorma) {
+  const produtos = semNorma.map((p) => ({
+    seqproduto: p.codigo,
+    descricao: p.descricao,
+    carga: p.carga,
+    fornecedor: p.descricaoFornecedor,
+  }));
+
+  try {
+    const resposta = await fetch('/api/verificacao', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ produtos }),
+    });
+    const resultado = await resposta.json();
+
+    if (resultado.ok) {
+      statusSinc.textContent = `☁️ Sincronizado com o servidor (${produtos.length} registro(s)).`;
+    } else {
+      statusSinc.textContent = '⚠️ O servidor não aceitou a sincronização.';
+    }
+  } catch (erro) {
+    statusSinc.textContent = '⚠️ Sem servidor: os dados ficam apenas neste navegador.';
+  }
+}
 
 // ===== Preenche uma caixa de seleção com valores únicos =====
 function preencherSelecao(seletor, valores) {
@@ -375,6 +416,9 @@ function executarVerificacao() {
 
   // Guarda a lista atual para o clique nas linhas da tabela
   produtosSemNormaAtual = semNorma;
+
+  // Sincroniza o resultado da verificação com o servidor (banco central)
+  sincronizarServidor(semNorma);
 
   // Preenche as caixas de seleção com valores únicos (sem repetição)
   preencherSelecao(selCarga, semNorma.map((p) => p.carga));
