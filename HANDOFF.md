@@ -45,6 +45,7 @@ Sistema **"Norma do Produto"** para verificação de normas de produtos:
 | `/api/fornecedores` | GET | Fornecedores distintos (endpoint pronto, reservado para futura 2ª caixa da página do cliente) |
 | `/api/normas` | POST | Grava norma no banco |
 | `/api/normas` | GET | Lista últimas 500 normas |
+| `/api/produtos?carga=X` | GET | Produtos sem norma da carga X, com a norma mais recente salva (tabela da página do cliente) |
 | `/api/backup` | GET | Baixa o arquivo `normas.db` |
 
 ### Esquema do banco (SQLite)
@@ -82,8 +83,10 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 - Caixas de carregamento de arquivo ficam **acima** do título "Verificação de norma".
 
 ### Página do cliente
-- Título: **"Norma do Produto"**. Por enquanto só a caixa "Numero da Carga" (2ª caixa foi suspensa pelo usuário — endpoint já existe).
+- Título: **"Norma do Produto"**. Tem a caixa "Numero da Carga" (2ª caixa foi suspensa pelo usuário — endpoint já existe).
 - Mostra **"Sem cargas no momento"** quando não há dados.
+- Tabela com 9 colunas: COD PRODUTO, DESC PRODUTO, NORMA, ALTURA, LARGURA, PROFUNDIDADE, PESO, DATA FABRICAÇÃO, DATA VALIDADE. COD PRODUTO = `SEQPRODUTO` e DESC PRODUTO = `DESCRICAO_1` (vindos do sync do admin); colunas de norma vêm da tabela `normas` (norma mais recente por produto) e são preenchidas pelo cliente.
+- Linha clicável → mesma janela "Nova norma do Produto" (7 campos, validação idêntica ao admin); salvar → POST `/api/normas` → recarrega tabela. Responsiva (regras em styles.css @media 640px).
 
 ## 5. Preferências do usuário (não violar)
 
