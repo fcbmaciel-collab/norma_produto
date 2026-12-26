@@ -29,6 +29,30 @@
       </div>
       <p class="resultado-info" id="msgCargas" style="text-align: center; max-width: 560px; margin: 10px auto 0;"></p>
     </section>
+
+    <!-- Tabela de produtos sem norma da carga selecionada -->
+    <section class="resultado-area">
+      <h3 class="resultado-titulo">Produtos sem norma</h3>
+      <p class="resultado-info" id="msgTabela">Selecione um numero da carga na caixa acima para carregar a tabela.</p>
+      <div class="tabela-wrapper">
+        <table class="tabela">
+          <thead>
+            <tr>
+              <th>COD PRODUTO</th>
+              <th>DESC PRODUTO</th>
+              <th>NORMA</th>
+              <th>ALTURA</th>
+              <th>LARGURA</th>
+              <th>PROFUNDIDADE</th>
+              <th>PESO</th>
+              <th>DATA FABRICAÇÃO</th>
+              <th>DATA VALIDADE</th>
+            </tr>
+          </thead>
+          <tbody id="corpoTabela"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <!-- Rodapé -->
@@ -37,6 +61,48 @@
       <p>&copy; 2026 Minhas Ferramentas — Todos os direitos reservados.</p>
     </div>
   </footer>
+
+  <!-- Janela modal: Nova norma do Produto -->
+  <div class="modal-overlay" id="modalOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitulo">
+      <h3 class="modal-titulo" id="modalTitulo">Nova norma do Produto</h3>
+      <p class="modal-produto" id="modalProduto"></p>
+
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoNorma">Norma do produto</label>
+        <input type="text" id="campoNorma" placeholder="9x10" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoAltura">Altura</label>
+        <input type="text" id="campoAltura" placeholder="medidas em cm" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoLargura">Largura</label>
+        <input type="text" id="campoLargura" placeholder="medidas em cm" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoProfundidade">Profundidade</label>
+        <input type="text" id="campoProfundidade" placeholder="medidas em cm" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoPeso">Peso</label>
+        <input type="text" id="campoPeso" required>
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoDataFabricacao">Data de Fabricação</label>
+        <input type="text" id="campoDataFabricacao" placeholder="01/01/26">
+      </div>
+      <div class="modal-campo">
+        <label class="modal-legenda" for="campoDataValidade">Data de Validade</label>
+        <input type="text" id="campoDataValidade" placeholder="01/01/26" required>
+      </div>
+
+      <div class="modal-botoes">
+        <button class="card-botao" id="btnSalvar" disabled>Salvar</button>
+        <button class="card-botao cancelar" id="btnCancelar">Cancelar</button>
+      </div>
+    </div>
+  </div>
 
   <script src="cliente.js"></script>
 </body>
