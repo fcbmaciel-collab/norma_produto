@@ -186,24 +186,9 @@ let linhaSelecionada = null;
 // Normas já salvas no servidor: chave = SEQPRODUTO normalizado -> linha da API
 let mapaNormasSalvas = new Map();
 
-// Clique em uma linha da tabela: seleciona e abre a janela
-corpoTabela.addEventListener('click', (evento) => {
-  const linha = evento.target.closest('tr');
-  if (!linha) return;
-
-  const indice = Number(linha.dataset.indice);
-  const produto = produtosSemNormaAtual[indice];
-  if (!produto) return;
-
-  produtoSelecionado = produto;
-
-  // Destaca a linha selecionada
-  if (linhaSelecionada) linhaSelecionada.classList.remove('selecionada');
-  linhaSelecionada = linha;
-  linha.classList.add('selecionada');
-
-  abrirModal(produto);
-});
+// A tabela do admin é apenas informativa: clicar em uma linha NÃO abre a
+// janela "Nova norma do Produto" (removido a pedido do usuário em
+// 26/12/2026 — o cadastramento de normas fica na página do cliente).
 
 function abrirModal(produto) {
   // Limpa os campos

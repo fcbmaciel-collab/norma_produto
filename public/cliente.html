@@ -21,14 +21,18 @@
       <h2>Norma do Produto</h2>
     </section>
 
-    <section class="filtros" style="grid-template-columns: 1fr;">
-      <div class="campo-selecao" style="max-width: 560px; margin: 0 auto; width: 100%;">
+    <section class="filtros">
+      <div class="campo-selecao">
         <span class="legenda">Numero da Carga</span>
         <select id="selCargas"></select>
         <button class="card-botao" id="btnAtualizar" title="Atualizar lista">🔄</button>
       </div>
-      <p class="resultado-info" id="msgCargas" style="text-align: center; max-width: 560px; margin: 10px auto 0;"></p>
+      <div class="campo-selecao">
+        <span class="legenda">Fornecedor</span>
+        <select id="selFornecedor"></select>
+      </div>
     </section>
+    <p class="resultado-info" id="msgCargas" style="text-align: center; max-width: 560px; margin: 0 auto 24px;"></p>
 
     <!-- Tabela de produtos sem norma da carga selecionada -->
     <section class="resultado-area">

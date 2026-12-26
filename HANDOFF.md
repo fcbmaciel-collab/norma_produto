@@ -1,7 +1,7 @@
 # HANDOFF — Norma do Produto
 
 > Documento-resumo do projeto completo. Feito para servir de contexto em novas sessões
-> ou ao migrar o trabalho para outro projeto. Última atualização: 25/12/2026.
+> ou ao migrar o trabalho para outro projeto. Última atualização: 26/12/2026.
 >
 > 🌐 **Produção**: https://norma-produto.onrender.com (Cliente: `/` · Admin: `/admin`)
 
@@ -21,7 +21,7 @@ Sistema **"Norma do Produto"** para verificação de normas de produtos:
 | Item | Situação |
 |---|---|
 | Código | ✅ Completo, testado localmente |
-| Git | ✅ Commit `41c4af8` pushado em `https://github.com/fcbmaciel-collab/norma_produto.git` |
+| Git | ✅ Pushado em `https://github.com/fcbmaciel-collab/norma_produto.git` (branch `main`) |
 | Deploy Render | ✅ No ar em https://norma-produto.onrender.com (25/12/2026) — páginas e API verificadas |
 | Teste ponta-a-ponta | ⏳ Aguardando usuário carregar os `.txt` reais no `/admin` (admin → sync servidor → página cliente → salvar norma) |
 
@@ -62,11 +62,11 @@ Sistema **"Norma do Produto"** para verificação de normas de produtos:
 ### Lógica da verificação
 Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se **não existir** no banco de dados **ou** se existir com o campo `NORMA` vazio.
 
-### Tabela de resultados (admin)
-- Colunas: **"COD PRODUTO"** e **"DESC PRODUTO"**.
+### Tabela de resultados
+- Colunas (admin e cliente): COD PRODUTO, DESC PRODUTO, NORMA, ALTURA, LARGURA, PROFUNDIDADE, PESO, DATA FABRICAÇÃO, DATA VALIDADE.
 - `DESC PRODUTO` vem da coluna **`DESCRICAO_1`** do arquivo de pesquisa (⚠️ cuidado: não confundir com `DESCRICAO`, usada no fornecedor).
 - Altura máxima com rolagem **interna** (não rolar a página).
-- **Linhas clicáveis** → abrem modal (janela) **"Nova norma do Produto"** com 7 campos com legendas laterais:
+- **A tabela do admin é apenas informativa** (desde 26/12/2026, por pedido do usuário): clicar em uma linha **não abre mais nada**. O modal "Nova norma do Produto" (7 campos com legendas laterais) existe apenas na **página do cliente**:
   1. Norma do produto (placeholder "9x10") — obrigatório
   2. Altura ("medidas em cm") — obrigatório
   3. Largura ("medidas em cm") — obrigatório
@@ -74,7 +74,7 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
   5. Peso — obrigatório
   6. Data de Fabricação ("01/01/26") — **NÃO obrigatória**
   7. Data de Validade ("01/01/26") — obrigatório
-- Botões: **Salvar** (só habilita/grava com todos os obrigatórios preenchidos; grava no servidor via POST `/api/normas`) e **Cancelar** (fecha a janela). A janela só abre ao clicar em uma linha da tabela.
+- Botões: **Salvar** (só habilita/grava com todos os obrigatórios preenchidos; grava no servidor via POST `/api/normas`) e **Cancelar** (fecha a janela). A janela só abre ao clicar em uma linha da tabela do **cliente**.
 
 ### Filtros (caixas de seleção no admin)
 - **"Numero da Carga"** e **"Fornecedor"**, legendas na lateral das caixas. Primeira opção de cada uma = "Todos" (filtra com lógica AND).
@@ -83,11 +83,12 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 - Caixas de carregamento de arquivo ficam **acima** do título "Verificação de norma".
 
 ### Página do cliente
-- Título: **"Norma do Produto"**. Tem a caixa "Numero da Carga" (2ª caixa foi suspensa pelo usuário — endpoint já existe).
+- Título: **"Norma do Produto"**. Tem duas caixas de seleção com legenda lateral: **"Numero da Carga"** e **"Fornecedor"** (a 2ª caixa foi adicionada em 26/12/2026, carregada igual às do admin: primeira opção "Todos", deduplicação via Set, filtro combinado carga AND fornecedor).
 - Mostra **"Sem cargas no momento"** quando não há dados.
 - Tabela com 9 colunas: COD PRODUTO, DESC PRODUTO, NORMA, ALTURA, LARGURA, PROFUNDIDADE, PESO, DATA FABRICAÇÃO, DATA VALIDADE. COD PRODUTO = `SEQPRODUTO` e DESC PRODUTO = `DESCRICAO_1` (vindos do sync do admin); colunas de norma vêm da tabela `normas` (norma mais recente por produto) e são preenchidas pelo cliente.
 - **A tabela do admin tem as MESMAS 9 colunas** (desde o commit `ab2f331`): as 7 primeiras colunas de norma são carregadas do servidor via `GET /api/produtos` (sem parâmetro = todos) após cada sincronização; ao salvar no modal do admin, a linha é atualizada localmente. `/api/produtos?carga=X` filtra por carga; sem parâmetro retorna todos.
-- Linha clicável → mesma janela "Nova norma do Produto" (7 campos, validação idêntica ao admin); salvar → POST `/api/normas` → recarrega tabela. Responsiva (regras em styles.css @media 640px).
+- Linha clicável → janela "Nova norma do Produto" (7 campos, validação acima); salvar → POST `/api/normas` → recarrega tabela. Responsiva (regras em styles.css @media 640px).
+- Polling de 15 s: cargas, fornecedores e produtos (`/api/produtos` sem parâmetro = todos, filtrados client-side por carga AND fornecedor).
 
 ## 4.1 Identidade visual — DARK PREMIUM (desde 26/12/2026)
 
@@ -110,7 +111,7 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 1. ~~Deploy no Render~~ ✅ **Concluído em 25/12/2026** — serviço em https://norma-produto.onrender.com.
 2. ⚠️ **Plano grátis do Render tem disco efêmero**: `normas.db` é recriado a cada deploy/restart. Mitigar com backup periódico via `GET /api/backup` ou Disk pago (~US$1/mês).
 3. Testar fluxo completo com dados reais: admin carrega .txt → sync → cliente vê cargas → modal salva norma. (Páginas e API já verificadas no ar; falta o teste com os arquivos do usuário.)
-4. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, 2ª caixa (fornecedor) na página do cliente, domínio próprio.
+4. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, domínio próprio.
 
 ## 7. Estrutura de arquivos
 
@@ -125,7 +126,7 @@ pagina-produtos/            (git: fcbmaciel-collab/norma_produto)
     ├── index.html          ← página /admin (verificação)
     ├── script.js           ← lógica do admin (parser, verificação, filtros, modal, sync)
     ├── cliente.html        ← página / (cliente)
-    ├── cliente.js          ← polling /api/cargas a cada 15 s
+    ├── cliente.js          ← polling cargas/fornecedores/produtos a cada 15 s
     └── styles.css          ← estilos compartilhados
 ```
 

@@ -1,10 +1,13 @@
 // ===== Página do cliente: "Norma do Produto" =====
-// Caixa de seleção carregada com os números de carga informados
-// na verificação da página principal (/admin).
-// A tabela mostra os produtos sem norma da carga selecionada;
-// ao clicar em um item, abre a janela "Nova norma do Produto".
+// Caixas de seleção "Numero da Carga" e "Fornecedor" carregadas com os
+// valores distintos do servidor (mesmo comportamento das caixas do admin:
+// primeira opção "Todos", sem repetição e preservando a seleção anterior).
+// A tabela mostra os produtos sem norma filtrados pelas duas caixas
+// (filtro combinado), e clicar em um item abre a janela
+// "Nova norma do Produto".
 
 const selCargas = document.getElementById('selCargas');
+const selFornecedor = document.getElementById('selFornecedor');
 const msgCargas = document.getElementById('msgCargas');
 const btnAtualizar = document.getElementById('btnAtualizar');
 const corpoTabela = document.getElementById('corpoTabela');
@@ -25,20 +28,55 @@ const btnCancelar = document.getElementById('btnCancelar');
 
 let produtoSelecionado = null; // produto da linha clicada na tabela
 
-// ===== Caixa de seleção: números de carga =====
-async function carregarCargas() {
+// ===== Caixas de seleção: carga e fornecedor =====
+// Preenche uma caixa com valores únicos — igual à página do admin:
+// primeira opção "Todos" (sem filtro), remove repetições e
+// preserva a seleção anterior quando o valor ainda existir.
+function preencherSelecao(seletor, valores) {
+  const unicos = [...new Set(valores.filter((v) => v && v.length > 0))];
+  const anterior = seletor.value;
+
+  seletor.innerHTML = '';
+
+  const opcaoTodos = document.createElement('option');
+  opcaoTodos.value = '';
+  opcaoTodos.textContent = 'Todos';
+  seletor.appendChild(opcaoTodos);
+
+  unicos.forEach((valor) => {
+    const opcao = document.createElement('option');
+    opcao.value = valor;
+    opcao.textContent = valor;
+    seletor.appendChild(opcao);
+  });
+
+  // Restaura a seleção anterior, se o valor ainda existir na nova lista
+  if (anterior && unicos.includes(anterior)) {
+    seletor.value = anterior;
+  }
+
+  return unicos.length;
+}
+
+async function carregarDados() {
   try {
-    const resposta = await fetch('/api/cargas');
-    const resultado = await resposta.json();
+    const [respostaCargas, respostaFornecedores] = await Promise.all([
+      fetch('/api/cargas'),
+      fetch('/api/fornecedores'),
+    ]);
+    const resultadoCargas = await respostaCargas.json();
+    const resultadoFornecedores = await respostaFornecedores.json();
 
-    if (!resultado.ok) throw new Error();
+    if (!resultadoCargas.ok) throw new Error();
 
-    const cargas = resultado.cargas || [];
-    const selecionadaAnterior = selCargas.value;
-    selCargas.innerHTML = '';
+    const cargas = resultadoCargas.cargas || [];
+    const fornecedores = resultadoFornecedores.ok
+      ? resultadoFornecedores.fornecedores || []
+      : [];
 
+    // Caixa "Numero da Carga"
     if (cargas.length === 0) {
-      // Nada carregado na página principal ainda
+      selCargas.innerHTML = '';
       const opcao = document.createElement('option');
       opcao.value = '';
       opcao.textContent = 'Sem cargas no momento';
@@ -46,69 +84,83 @@ async function carregarCargas() {
       opcao.selected = true;
       selCargas.appendChild(opcao);
       selCargas.disabled = true;
-      msgCargas.textContent = 'Sem cargas no momento';
-      limparTabela('Sem cargas no momento.');
-      return;
+    } else {
+      selCargas.disabled = false;
+      preencherSelecao(selCargas, cargas);
     }
 
-    selCargas.disabled = false;
-
-    cargas.forEach((carga) => {
+    // Caixa "Fornecedor" (mesmo comportamento)
+    if (fornecedores.length === 0) {
+      selFornecedor.innerHTML = '';
       const opcao = document.createElement('option');
-      opcao.value = carga;
-      opcao.textContent = carga;
-      selCargas.appendChild(opcao);
-    });
-
-    // Mantém a seleção anterior, se a carga ainda existir na lista
-    if (selecionadaAnterior && cargas.includes(selecionadaAnterior)) {
-      selCargas.value = selecionadaAnterior;
+      opcao.value = '';
+      opcao.textContent = 'Sem fornecedores no momento';
+      opcao.disabled = true;
+      opcao.selected = true;
+      selFornecedor.appendChild(opcao);
+      selFornecedor.disabled = true;
+    } else {
+      selFornecedor.disabled = false;
+      preencherSelecao(selFornecedor, fornecedores);
     }
 
-    msgCargas.textContent = `${cargas.length} carga(s) disponível(is).`;
+    msgCargas.textContent =
+      cargas.length === 0
+        ? 'Sem cargas no momento'
+        : `${cargas.length} carga(s) e ${fornecedores.length} fornecedor(es) disponível(is).`;
+
     carregarTabela();
   } catch (erro) {
     msgCargas.textContent = '❌ Não foi possível conectar ao servidor.';
     selCargas.disabled = true;
+    selFornecedor.disabled = true;
     limparTabela('Não foi possível conectar ao servidor.');
   }
 }
 
-// ===== Tabela: produtos sem norma da carga selecionada =====
+// ===== Tabela: produtos sem norma filtrados pelas caixas =====
 function limparTabela(mensagem) {
   corpoTabela.innerHTML = '';
   msgTabela.textContent = mensagem || '';
 }
 
 async function carregarTabela() {
-  const carga = selCargas.value;
-
-  if (!carga) {
-    limparTabela('Selecione um numero da carga na caixa acima para carregar a tabela.');
-    return;
-  }
-
   try {
-    const resposta = await fetch(`/api/produtos?carga=${encodeURIComponent(carga)}`);
+    const resposta = await fetch('/api/produtos');
     const resultado = await resposta.json();
 
     if (!resultado.ok) throw new Error();
 
-    renderizarTabela(resultado.produtos || [], carga);
+    const todos = resultado.produtos || [];
+    const carga = selCargas.value;
+    const fornecedor = selFornecedor.value;
+
+    // Filtro combinado (mesma lógica da página do admin)
+    const filtrados = todos.filter((produto) => {
+      const okCarga = !carga || (produto.carga || '') === carga;
+      const okFornecedor = !fornecedor || (produto.fornecedor || '') === fornecedor;
+      return okCarga && okFornecedor;
+    });
+
+    renderizarTabela(filtrados);
   } catch (erro) {
     limparTabela('❌ Não foi possível carregar a tabela.');
   }
 }
 
-function renderizarTabela(produtos, carga) {
+function renderizarTabela(produtos) {
   corpoTabela.innerHTML = '';
 
   if (produtos.length === 0) {
-    limparTabela(`Nenhum produto sem norma para a carga ${carga}.`);
+    limparTabela('Nenhum produto sem norma para a seleção atual.');
     return;
   }
 
-  msgTabela.textContent = `Carga ${carga}: ${produtos.length} produto(s) sem norma. Clique em um item para informar a norma.`;
+  const carga = selCargas.value;
+  const fornecedor = selFornecedor.value;
+  msgTabela.textContent = `${produtos.length} produto(s) sem norma${
+    carga ? ` da carga ${carga}` : ''
+  }${fornecedor ? ` do fornecedor ${fornecedor}` : ''}. Clique em um item para informar a norma.`;
 
   produtos.forEach((produto) => {
     const linha = document.createElement('tr');
@@ -228,8 +280,9 @@ document.addEventListener('keydown', (evento) => {
 
 // ===== Inicialização =====
 selCargas.addEventListener('change', carregarTabela);
-btnAtualizar.addEventListener('click', carregarCargas);
+selFornecedor.addEventListener('change', carregarTabela);
+btnAtualizar.addEventListener('click', carregarDados);
 
 // Carrega ao abrir a página e atualiza a cada 15 segundos
-carregarCargas();
-setInterval(carregarCargas, 15000);
+carregarDados();
+setInterval(carregarDados, 15000);

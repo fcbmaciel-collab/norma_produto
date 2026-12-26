@@ -391,6 +391,15 @@ body {
   transition: background-color var(--transicao);
 }
 
+/* Tabela do admin: apenas informativa — linhas não são clicáveis */
+#tabelaResultado tbody tr {
+  cursor: default;
+}
+
+#tabelaResultado tbody tr:hover {
+  background: transparent;
+}
+
 .tabela tbody tr:hover {
   background: rgba(99, 102, 241, 0.08);
 }
