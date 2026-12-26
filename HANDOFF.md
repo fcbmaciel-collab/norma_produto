@@ -103,6 +103,7 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 - **Não fazer push no GitHub sem o OK explícito** do usuário.
 - Usuários terceiros não devem ter acesso às áreas de arquivos — só informam normas e salvam.
 - Usuário pré-feriu: SQLite (banco), Render (hospedagem), Cenário B.
+- **Dados de produção são apenas para teste** (confirmado 26/12/2026): não se preocupa se o disco efêmero apagar o banco a cada deploy — pode-se fazer push livremente. Se um dia for uso real, revisituar persistência (disco pago ~US$1/mês ou banco externo).
 
 ## 6. Próximos passos
 
