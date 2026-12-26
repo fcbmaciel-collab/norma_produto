@@ -1,0 +1,126 @@
+# HANDOFF — Norma do Produto
+
+> Documento-resumo do projeto completo. Feito para servir de contexto em novas sessões
+> ou ao migrar o trabalho para outro projeto. Última atualização: 25/12/2026.
+
+## 1. O que é o projeto
+
+Sistema **"Norma do Produto"** para verificação de normas de produtos:
+
+- Usuários terceiros (clientes) acessam uma página simples e veem os **números de carga** dos itens que estão sem norma.
+- O administrador acessa a página de verificação, carrega dois arquivos `.txt`, faz a verificação e salva as normas de um banco central.
+- Todos compartilham os mesmos dados via servidor central com SQLite (**Cenário B** — multiusuário).
+
+**Idioma de toda a UI e comunicação: português (Brasil).**
+**Sem imagens em nenhuma página. Zero dependências npm (apenas módulos nativos do Node).**
+
+## 2. Estado atual
+
+| Item | Situação |
+|---|---|
+| Código | ✅ Completo, testado localmente |
+| Git | ✅ Commit `41c4af8` pushado em `https://github.com/fcbmaciel-collab/norma_produto.git` |
+| Deploy Render | ⏳ Pendente — usuário ainda não criou o serviço no Render |
+| Teste ponta-a-ponta | ⏳ Pendente (admin → sync servidor → página cliente → salvar norma) |
+
+## 3. Arquitetura
+
+- **Servidor**: `server.js` — Node.js **>= 22.13.0** (usa `node:http` + `node:sqlite`, nativos). Roda com `node server.js`, porta 3000 (ou `PORT` do ambiente).
+- **Banco**: SQLite nativo em `normas.db` (fora do git; criado automaticamente).
+- **Front-end**: arquivos estáticos em `public/` (sem framework).
+
+### Rotas de página
+| URL | Página | Usuário |
+|---|---|---|
+| `/` | "Norma do Produto" (`public/cliente.html` + `cliente.js`) | Clientes — caixa de seleção com os números de carga; mostra "Sem cargas no momento" se vazio; atualiza via polling a cada 15 s |
+| `/admin` | "Verificação de norma" (`public/index.html` + `script.js`) | Administrador — todo o fluxo de verificação |
+
+### API (definida em server.js)
+| Rota | Método | Função |
+|---|---|---|
+| `/api/verificacao` | POST | Recebe `{produtos:[{seqproduto, descricao, carga, fornecedor}]}` e **substitui** a tabela `produtos_sem_norma` (o admin sincroniza automaticamente após cada verificação) |
+| `/api/cargas` | GET | Cargas distintas (DISTINCT, ordenadas) |
+| `/api/fornecedores` | GET | Fornecedores distintos (endpoint pronto, reservado para futura 2ª caixa da página do cliente) |
+| `/api/normas` | POST | Grava norma no banco |
+| `/api/normas` | GET | Lista últimas 500 normas |
+| `/api/backup` | GET | Baixa o arquivo `normas.db` |
+
+### Esquema do banco (SQLite)
+- **`produtos_sem_norma`**: id, seqproduto, descricao, carga, fornecedor, atualizado_em — resultado atual da verificação (substituído a cada sync).
+- **`normas`**: id, seqproduto, descricao, norma, altura, largura, profundidade, peso, data_fabricacao, data_validade, criado_em — normas salvas.
+
+## 4. Regras de negócio (decididas pelo usuário)
+
+### Arquivos de entrada (formato .txt)
+- Parser em `script.js` (`parseTabela`): separa campos por `;` `,` tab ou `|`; primeira linha é cabeçalho se contiver `SEQPRODUTO` ou `DESCRICAO_1`.
+- **Arquivo 1 — "banco de dados"**: usado para checar normas. Colunas usadas: `SEQPRODUTO` (código) e `NORMA` (campo de norma).
+- **Arquivo 2 — arquivo de pesquisa (produtos a verificar)**: coluna do código = `SEQPRODUTO`.
+
+### Lógica da verificação
+Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se **não existir** no banco de dados **ou** se existir com o campo `NORMA` vazio.
+
+### Tabela de resultados (admin)
+- Colunas: **"COD PRODUTO"** e **"DESC PRODUTO"**.
+- `DESC PRODUTO` vem da coluna **`DESCRICAO_1`** do arquivo de pesquisa (⚠️ cuidado: não confundir com `DESCRICAO`, usada no fornecedor).
+- Altura máxima com rolagem **interna** (não rolar a página).
+- **Linhas clicáveis** → abrem modal (janela) **"Nova norma do Produto"** com 7 campos com legendas laterais:
+  1. Norma do produto (placeholder "9x10") — obrigatório
+  2. Altura ("medidas em cm") — obrigatório
+  3. Largura ("medidas em cm") — obrigatório
+  4. Profundidade ("medidas em cm") — obrigatório
+  5. Peso — obrigatório
+  6. Data de Fabricação ("01/01/26") — **NÃO obrigatória**
+  7. Data de Validade ("01/01/26") — obrigatório
+- Botões: **Salvar** (só habilita/grava com todos os obrigatórios preenchidos; grava no servidor via POST `/api/normas`) e **Cancelar** (fecha a janela). A janela só abre ao clicar em uma linha da tabela.
+
+### Filtros (caixas de seleção no admin)
+- **"Numero da Carga"** e **"Fornecedor"**, legendas na lateral das caixas. Primeira opção de cada uma = "Todos" (filtra com lógica AND).
+- O fornecedor usa a coluna **`DESCRICAO`** do banco de dados (⚠️ não `DESCRICAO_1`).
+- Deduplicação das opções (não inserir repetido).
+- Caixas de carregamento de arquivo ficam **acima** do título "Verificação de norma".
+
+### Página do cliente
+- Título: **"Norma do Produto"**. Por enquanto só a caixa "Numero da Carga" (2ª caixa foi suspensa pelo usuário — endpoint já existe).
+- Mostra **"Sem cargas no momento"** quando não há dados.
+
+## 5. Preferências do usuário (não violar)
+
+- Toda a comunicação e UI em **português brasileiro**.
+- **Não usar imagens** nas páginas.
+- **Zero dependências npm** — só módulos nativos do Node.
+- **Não fazer push no GitHub sem o OK explícito** do usuário.
+- Usuários terceiros não devem ter acesso às áreas de arquivos — só informam normas e salvam.
+- Usuário pré-feriu: SQLite (banco), Render (hospedagem), Cenário B.
+
+## 6. Próximos passos
+
+1. **Deploy no Render**: New → Web Service → conectar repo `norma_produto`. Node vem de `engines` (>=22.13.0). Start: `node server.js`.
+2. ⚠️ **Plano grátis do Render tem disco efêmero**: `normas.db` é recriado a cada deploy/restart. Mitigar com backup periódico via `GET /api/backup` ou Disk pago (~US$1/mês).
+3. Testar fluxo completo: admin carrega .txt → sync → cliente vê cargas → modal salva norma.
+4. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, 2ª caixa (fornecedor) na página do cliente, domínio próprio.
+
+## 7. Estrutura de arquivos
+
+```
+pagina-produtos/            (git: fcbmaciel-collab/norma_produto)
+├── server.js               ← servidor HTTP + SQLite (zero deps)
+├── package.json            ← engines: node >=22.13.0, start: node server.js
+├── README.md               ← instruções de uso e deploy
+├── HANDOFF.md              ← este documento
+├── .gitignore              ← exclui normas.db, -wal, -shm
+└── public/
+    ├── index.html          ← página /admin (verificação)
+    ├── script.js           ← lógica do admin (parser, verificação, filtros, modal, sync)
+    ├── cliente.html        ← página / (cliente)
+    ├── cliente.js          ← polling /api/cargas a cada 15 s
+    └── styles.css          ← estilos compartilhados
+```
+
+## 8. Como rodar localmente
+
+```bash
+cd pagina-produtos
+node server.js
+# Admin:   http://localhost:3000/admin
+# Cliente: http://localhost:3000/
+```
