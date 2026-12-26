@@ -22,7 +22,8 @@ node server.js
 1. O administrador acessa `/admin`, carrega o banco de dados `.txt` e o arquivo de produtos `.txt`
 2. A verificação gera a lista de produtos sem norma e **sincroniza automaticamente com o servidor** (tabela `produtos_sem_norma`)
 3. A página do cliente (`/`) lê `GET /api/cargas` e preenche a caixa "Numero da Carga" (atualiza a cada 15 s). Sem dados, mostra **"Sem cargas no momento"**
-4. O salvamento da janela "Nova norma do Produto" (admin) grava na tabela `normas` do servidor
+4. O salvamento da janela "Nova norma do Produto" (página do cliente) grava na tabela `normas` do servidor
+5. **Solicitações de alteração de norma**: na tabela do admin, cada linha tem o botão "📝 Solicitar alteração". A solicitação fica pendente e é marcada automaticamente como "atendida" quando uma norma do produto é salva no servidor
 
 ## API
 
@@ -33,6 +34,9 @@ node server.js
 | `/api/fornecedores` | GET | Lista de fornecedores distintos (reservado para a futura 2ª caixa) |
 | `/api/normas` | POST | Grava uma norma informada |
 | `/api/normas` | GET | Lista as normas gravadas (últimas 500) |
+| `/api/solicitacoes` | POST | Cria solicitação de alteração de norma `{seqproduto, descricao, normaSolicitada, motivo}` (módulo do admin) |
+| `/api/solicitacoes` | GET | Lista as solicitações (últimas 300, mais recentes primeiro) |
+| `/api/solicitacoes/cancelar` | POST | Cancela uma solicitação pendente `{id}` |
 | `/api/backup` | GET | Baixa o arquivo `normas.db` (backup do banco) |
 
 ## Deploy no Render
@@ -54,5 +58,6 @@ pagina-produtos/
     ├── cliente.js
     ├── index.html       ← área administrativa (/admin)
     ├── script.js
+    ├── solicitacoes.js  ← módulo de solicitações de alteração de norma (admin)
     └── styles.css
 ```

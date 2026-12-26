@@ -43,14 +43,18 @@ Sistema **"Norma do Produto"** para verificação de normas de produtos:
 | `/api/verificacao` | POST | Recebe `{produtos:[{seqproduto, descricao, carga, fornecedor}]}` e **substitui** a tabela `produtos_sem_norma` (o admin sincroniza automaticamente após cada verificação) |
 | `/api/cargas` | GET | Cargas distintas (DISTINCT, ordenadas) |
 | `/api/fornecedores` | GET | Fornecedores distintos (endpoint pronto, reservado para futura 2ª caixa da página do cliente) |
-| `/api/normas` | POST | Grava norma no banco |
+| `/api/normas` | POST | Grava norma no banco (e marca solicitações pendentes do produto como "atendida") |
 | `/api/normas` | GET | Lista últimas 500 normas |
+| `/api/solicitacoes` | POST | Cria solicitação de alteração de norma `{seqproduto, descricao, normaSolicitada, motivo}` |
+| `/api/solicitacoes` | GET | Lista solicitações (últimas 300) |
+| `/api/solicitacoes/cancelar` | POST | Cancela solicitação pendente `{id}` |
 | `/api/produtos?carga=X` | GET | Produtos sem norma da carga X, com a norma mais recente salva (tabela da página do cliente) |
 | `/api/backup` | GET | Baixa o arquivo `normas.db` |
 
 ### Esquema do banco (SQLite)
 - **`produtos_sem_norma`**: id, seqproduto, descricao, carga, fornecedor, atualizado_em — resultado atual da verificação (substituído a cada sync).
 - **`normas`**: id, seqproduto, descricao, norma, altura, largura, profundidade, peso, data_fabricacao, data_validade, criado_em — normas salvas.
+- **`solicitacoes_norma`** (módulo 26/12/2026): id, seqproduto, descricao, norma_solicitada, motivo, status ('pendente'/'atendida'), criado_em, resolvido_em — solicitações de alteração de norma feitas pelo admin.
 
 ## 4. Regras de negócio (decididas pelo usuário)
 
@@ -111,7 +115,14 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 1. ~~Deploy no Render~~ ✅ **Concluído em 25/12/2026** — serviço em https://norma-produto.onrender.com.
 2. ⚠️ **Plano grátis do Render tem disco efêmero**: `normas.db` é recriado a cada deploy/restart. Mitigar com backup periódico via `GET /api/backup` ou Disk pago (~US$1/mês).
 3. Testar fluxo completo com dados reais: admin carrega .txt → sync → cliente vê cargas → modal salva norma. (Páginas e API já verificadas no ar; falta o teste com os arquivos do usuário.)
-4. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, domínio próprio.
+4. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, domínio próprio, exibir solicitações pendentes na página do cliente.
+
+## 6.1 Módulo: Solicitações de alteração de norma (26/12/2026)
+
+- **Admin**: nova coluna "AÇÃO" na tabela de verificação, com botão "📝 Solicitar alteração" por linha → abre modal próprio (`#solOverlay`, IDs com prefixo `sol`) com 2 campos: "Norma solicitada" (placeholder "9x10") e "Motivo / Observação". Botão "Solicitar" só habilita com ao menos um campo preenchido. Nova seção abaixo da tabela lista as solicitações com badges de status (Pendente/Atendida) e botão Cancelar (com confirmação) apenas nas pendentes.
+- **Lógica de negócio**: solicitar é registrado como 'pendente'; quando qualquer norma do produto é salva (`POST /api/normas`), o servidor marca automaticamente as pendentes do produto como 'atendida'.
+- **Modularidade**: tudo em `public/solicitacoes.js` (IIFE independente, event delegation em `#corpoTabela` e `#corpoSolicitacoes`, polling próprio de 15 s). Em `script.js` foi feito apenas o acréscimo da célula AÇÃO em `renderizarTabela`. A regra "admin não abre janela ao clicar na linha" foi preservada (só o botão abre a janela).
+- **Cliente**: sem alterações (não vê as solicitações — possibilidade futura, não aprovada).
 
 ## 7. Estrutura de arquivos
 
@@ -127,6 +138,7 @@ pagina-produtos/            (git: fcbmaciel-collab/norma_produto)
     ├── script.js           ← lógica do admin (parser, verificação, filtros, modal, sync)
     ├── cliente.html        ← página / (cliente)
     ├── cliente.js          ← polling cargas/fornecedores/produtos a cada 15 s
+    ├── solicitacoes.js     ← módulo de solicitações de alteração de norma (admin)
     └── styles.css          ← estilos compartilhados
 ```
 

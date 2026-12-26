@@ -44,6 +44,18 @@ db.exec(`
     data_validade TEXT,
     criado_em TEXT DEFAULT (datetime('now', 'localtime'))
   );
+
+  -- Módulo: Solicitações de alteração de norma (criado pelo admin a qualquer hora)
+  CREATE TABLE IF NOT EXISTS solicitacoes_norma (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    seqproduto TEXT NOT NULL,
+    descricao TEXT,
+    norma_solicitada TEXT,
+    motivo TEXT,
+    status TEXT NOT NULL DEFAULT 'pendente', -- 'pendente' | 'atendida'
+    criado_em TEXT DEFAULT (datetime('now', 'localtime')),
+    resolvido_em TEXT
+  );
 `);
 
 const stmts = {
@@ -67,6 +79,23 @@ const stmts = {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `),
   listarNormas: db.prepare('SELECT * FROM normas ORDER BY id DESC LIMIT 500'),
+  // ===== Módulo: Solicitações de alteração de norma =====
+  criarSolicitacao: db.prepare(`
+    INSERT INTO solicitacoes_norma (seqproduto, descricao, norma_solicitada, motivo)
+    VALUES (?, ?, ?, ?)
+  `),
+  listarSolicitacoes: db.prepare(`
+    SELECT * FROM solicitacoes_norma ORDER BY id DESC LIMIT 300
+  `),
+  cancelarSolicitacao: db.prepare(`
+    DELETE FROM solicitacoes_norma WHERE id = ? AND status = 'pendente'
+  `),
+  // Ao salvar uma norma, as solicitações pendentes do produto são marcadas como atendidas
+  resolverSolicitacoes: db.prepare(`
+    UPDATE solicitacoes_norma
+    SET status = 'atendida', resolvido_em = datetime('now', 'localtime')
+    WHERE seqproduto = ? AND status = 'pendente'
+  `),
   // Produtos sem norma de uma carga, com a norma mais recente salva (se houver)
   produtosPorCarga: db.prepare(`
     SELECT p.seqproduto, p.descricao, p.carga, p.fornecedor,
@@ -194,12 +223,58 @@ const servidor = http.createServer(async (req, res) => {
         String(dados.dataFabricacao || '').trim(),
         String(dados.dataValidade || '').trim()
       );
+      // Módulo solicitações: norma salva => solicitações pendentes do produto viram "atendida"
+      try { stmts.resolverSolicitacoes.run(seq); } catch (e) { /* não bloqueia o fluxo */ }
+
       return enviarJSON(res, 200, { ok: true, id: Number(resultado.lastInsertRowid) });
     }
 
     // --- API: listar normas salvas ---
     if (caminho === '/api/normas' && req.method === 'GET') {
       return enviarJSON(res, 200, { ok: true, dados: stmts.listarNormas.all() });
+    }
+
+    // ===== Módulo: Solicitações de alteração de norma (admin) =====
+
+    // Criar solicitação (o admin pode solicitar a qualquer hora)
+    if (caminho === '/api/solicitacoes' && req.method === 'POST') {
+      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const seq = String(dados.seqproduto || '').trim();
+      if (!seq) return enviarJSON(res, 400, { ok: false, erro: 'Informe o código do produto.' });
+
+      const normaSolicitada = String(dados.normaSolicitada || '').trim();
+      const motivo = String(dados.motivo || '').trim();
+      if (!normaSolicitada && !motivo) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Informe a norma solicitada ou o motivo da alteração.' });
+      }
+
+      const resultado = stmts.criarSolicitacao.run(
+        seq,
+        String(dados.descricao || '').trim(),
+        normaSolicitada,
+        motivo
+      );
+      return enviarJSON(res, 200, { ok: true, id: Number(resultado.lastInsertRowid) });
+    }
+
+    // Listar solicitações (mais recentes primeiro)
+    if (caminho === '/api/solicitacoes' && req.method === 'GET') {
+      const linhas = stmts.listarSolicitacoes.all();
+      return enviarJSON(res, 200, { ok: true, solicitacoes: linhas });
+    }
+
+    // Cancelar solicitação pendente (não cancela as já atendidas)
+    if (caminho === '/api/solicitacoes/cancelar' && req.method === 'POST') {
+      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const id = Number(dados.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Solicitação inválida.' });
+      }
+      const resultado = stmts.cancelarSolicitacao.run(id);
+      if (Number(resultado.changes) === 0) {
+        return enviarJSON(res, 404, { ok: false, erro: 'Solicitação não encontrada ou já atendida.' });
+      }
+      return enviarJSON(res, 200, { ok: true });
     }
 
     // --- Backup do banco de dados ---

@@ -636,3 +636,53 @@ body {
     text-align: center;
   }
 }
+
+/* ===== Módulo: Solicitações de alteração de norma (admin) ===== */
+
+/* Tabela de solicitações: altura limitada com rolagem interna */
+.tabela-wrapper-solicitacoes {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* Botão da coluna AÇÃO da tabela do admin */
+.btn-solicitar {
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+/* Botão cancelar da lista de solicitações (reusa .cancelar) */
+.btn-cancelar-solicitacao {
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+/* Indicadores de status */
+.badge-status {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.badge-pendente {
+  color: var(--atencao);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.badge-atendida {
+  color: var(--sucesso);
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+@media (max-width: 640px) {
+  .tabela-wrapper-solicitacoes {
+    max-height: 260px;
+  }
+}

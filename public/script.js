@@ -402,6 +402,19 @@ function renderizarTabela() {
       linha.appendChild(celula);
     });
 
+    // Coluna AÇÃO: botão do módulo de solicitações (tratado por delegação
+    // de eventos em solicitacoes.js — não conflita com a regra de que a
+    // linha da tabela do admin não abre janela ao ser clicada)
+    const celulaAcao = document.createElement('td');
+    const btnSolicitar = document.createElement('button');
+    btnSolicitar.type = 'button';
+    btnSolicitar.className = 'card-botao btn-solicitar';
+    btnSolicitar.textContent = '📝 Solicitar alteração';
+    btnSolicitar.dataset.codigo = produto.codigo;
+    btnSolicitar.dataset.descricao = produto.descricao;
+    celulaAcao.appendChild(btnSolicitar);
+    linha.appendChild(celulaAcao);
+
     corpoTabela.appendChild(linha);
   });
 }
