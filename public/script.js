@@ -183,6 +183,8 @@ const camposObrigatorios = [
 
 let produtoSelecionado = null; // { codigo, descricao }
 let linhaSelecionada = null;
+// Normas já salvas no servidor: chave = SEQPRODUTO normalizado -> linha da API
+let mapaNormasSalvas = new Map();
 
 // Clique em uma linha da tabela: seleciona e abre a janela
 corpoTabela.addEventListener('click', (evento) => {
@@ -271,6 +273,19 @@ btnSalvar.addEventListener('click', async () => {
 
     // Atualiza o mapa local para que o produto conste como "com norma"
     mapaNormas.set(normalizar(norma.seqproduto), norma.norma);
+    // Atualiza a linha da tabela com a norma recém-salva
+    mapaNormasSalvas.set(normalizar(norma.seqproduto), {
+      seqproduto: norma.seqproduto,
+      descricao: norma.descricao,
+      norma: norma.norma,
+      altura: norma.altura,
+      largura: norma.largura,
+      profundidade: norma.profundidade,
+      peso: norma.peso,
+      data_fabricacao: norma.dataFabricacao,
+      data_validade: norma.dataValidade,
+    });
+    renderizarTabela();
     fecharModal();
   } catch (erro) {
     btnSalvar.disabled = false;
@@ -310,6 +325,8 @@ async function sincronizarServidor(semNorma) {
 
     if (resultado.ok) {
       statusSinc.textContent = `☁️ Sincronizado com o servidor (${produtos.length} registro(s)).`;
+      // Recarrega as colunas de norma com o que o cliente já salvou
+      atualizarNormasSalvas();
     } else {
       statusSinc.textContent = '⚠️ O servidor não aceitou a sincronização.';
     }
@@ -379,8 +396,47 @@ function renderizarTabela() {
 
     linha.appendChild(celulaCodigo);
     linha.appendChild(celulaDescricao);
+
+    // Colunas de norma: carregadas com as informações salvas pelo cliente
+    const salvas = mapaNormasSalvas.get(normalizar(String(produto.codigo)));
+    const valores = salvas
+      ? [
+          salvas.norma || '',
+          salvas.altura || '',
+          salvas.largura || '',
+          salvas.profundidade || '',
+          salvas.peso || '',
+          salvas.data_fabricacao || '',
+          salvas.data_validade || '',
+        ]
+      : ['', '', '', '', '', '', ''];
+
+    valores.forEach((valor) => {
+      const celula = document.createElement('td');
+      celula.textContent = valor;
+      linha.appendChild(celula);
+    });
+
     corpoTabela.appendChild(linha);
   });
+}
+
+// ===== Busca as normas já salvas no servidor e atualiza a tabela =====
+async function atualizarNormasSalvas() {
+  try {
+    const resposta = await fetch('/api/produtos');
+    const resultado = await resposta.json();
+    if (!resultado.ok) return;
+
+    mapaNormasSalvas = new Map();
+    (resultado.produtos || []).forEach((produto) => {
+      mapaNormasSalvas.set(normalizar(String(produto.seqproduto)), produto);
+    });
+
+    renderizarTabela();
+  } catch (erro) {
+    // Sem servidor: as colunas de norma ficam vazias
+  }
 }
 
 // Ao mudar as caixas de seleção, a tabela é recarregada com o filtro

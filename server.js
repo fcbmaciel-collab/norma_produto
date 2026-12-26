@@ -79,6 +79,17 @@ const stmts = {
     WHERE p.carga = ?
     ORDER BY p.seqproduto
   `),
+  // Todos os produtos sem norma, com a norma mais recente salva (se houver)
+  produtosTodos: db.prepare(`
+    SELECT p.seqproduto, p.descricao, p.carga, p.fornecedor,
+           n.norma, n.altura, n.largura, n.profundidade, n.peso,
+           n.data_fabricacao, n.data_validade
+    FROM produtos_sem_norma p
+    LEFT JOIN normas n ON n.id = (
+      SELECT MAX(id) FROM normas WHERE normas.seqproduto = p.seqproduto
+    )
+    ORDER BY p.seqproduto
+  `),
 };
 
 // ===== Utilitários =====
@@ -161,7 +172,8 @@ const servidor = http.createServer(async (req, res) => {
     if (caminho === '/api/produtos' && req.method === 'GET') {
       const url = new URL(req.url, `http://${req.headers.host}`);
       const carga = (url.searchParams.get('carga') || '').trim();
-      const linhas = carga ? stmts.produtosPorCarga.all(carga) : [];
+      // Com carga: filtra pela carga; sem carga: todos os produtos
+      const linhas = carga ? stmts.produtosPorCarga.all(carga) : stmts.produtosTodos.all();
       return enviarJSON(res, 200, { ok: true, produtos: linhas });
     }
 
