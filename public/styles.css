@@ -692,3 +692,96 @@ body {
     max-height: 260px;
   }
 }
+/* =========================================================
+   Página de login do administrador + botão "Sair" (26/12/2026)
+   Mantém a identidade Dark Premium; aditivo (não altera nada existente).
+   ========================================================= */
+
+.corpo-login {
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+}
+
+.login-container {
+  width: 100%;
+  max-width: 420px;
+}
+
+.login-card {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra-elevada);
+  padding: 32px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.login-titulo {
+  font-size: 1.35rem;
+  text-align: center;
+  background: var(--gradiente-primario);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.login-info {
+  color: var(--texto-secundario);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.login-label {
+  color: var(--texto-secundario);
+  font-size: 0.85rem;
+  margin-top: 8px;
+}
+
+.login-campo {
+  background: var(--fundo-secundario);
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-pequeno);
+  color: var(--texto-principal);
+  padding: 12px 14px;
+  font-size: 1rem;
+  outline: none;
+  transition: border-color var(--transicao), box-shadow var(--transicao);
+}
+
+.login-campo:focus {
+  border-color: var(--primaria);
+  box-shadow: 0 0 0 3px var(--primaria-fraca);
+}
+
+.login-botao {
+  margin-top: 8px;
+  width: 100%;
+}
+
+.login-erro {
+  color: var(--erro);
+  font-size: 0.85rem;
+  text-align: center;
+  min-height: 1.2em;
+}
+
+/* Botão "Sair" do cabeçalho do admin */
+.btn-sair {
+  background: transparent;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-pequeno);
+  color: var(--texto-secundario);
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: color var(--transicao), border-color var(--transicao);
+}
+
+.btn-sair:hover {
+  color: var(--erro);
+  border-color: var(--erro);
+}

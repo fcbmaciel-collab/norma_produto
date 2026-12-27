@@ -100,6 +100,17 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 - Referências: Linear/Vercel/Stripe. Header com blur, logo em gradiente, cards com borda+sombra, tabelas com thead elevado e sticky, modal com animações, scrollbars finas, focos com anel indigo.
 - O redesign foi feito SOMENTE em styles.css (nenhum HTML/JS alterado) — todas as classes originais foram preservadas. Regra do usuário: preservar funcionalidade antes de estética; não recriar o sistema sem necessidade.
 
+## 4.2 Camada de segurança (26/12/2026)
+
+- **Admin auth**: `ADMIN_PASSWORD` (env var; fail-closed — sem ela, `/admin` e rotas de admin bloqueadas com 503/401). Senha hasheada com scrypt apenas em memória (nunca em disco/git).
+- **Sessões**: tabela `sessoes` (token_hash SHA-256, csrf_token, expira_em); cookie `norma_sessao` HttpOnly/SameSite=Strict (+Secure sob HTTPS), 12 h deslizante; rotas `/login-admin` e `/login` servem `login.html`; `/admin` sem sessão mostra o login.
+- **CSRF**: token por sessão entregue em `GET /api/auth/status` (só para sessão válida); front-end guarda em `window.tokenCSRF` e envia no header `x-csrf-token` nos POSTs de admin (script.js e solicitacoes.js).
+- **Rate limiting** (memória por IP): login 10/15min; POST /api/* 120/min → 429.
+- **Validação**: função `texto(valor, max)` sanitiza e trunca entradas em verificacao/normas/solicitacoes.
+- **Auditoria**: tabela `auditoria` + `GET /api/auditoria` (admin). Botão "Sair" no header do admin.
+- **Rotas públicas** (clientes não autenticam): `/`, `/api/produtos`, `/api/cargas`, `/api/fornecedores`, `POST /api/normas`, `/api/auth/status`.
+- ⚠️ **Importante para o deploy**: no Render é preciso definir a env var `ADMIN_PASSWORD`, senão o `/admin` fica bloqueado após o deploy.
+
 ## 5. Preferências do usuário (não violar)
 
 - Toda a comunicação e UI em **português brasileiro**.
@@ -116,7 +127,8 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 2. ⚠️ **Plano grátis do Render tem disco efêmero**: `normas.db` é recriado a cada deploy/restart. Mitigar com backup periódico via `GET /api/backup` ou Disk pago (~US$1/mês).
 3. Testar fluxo completo com dados reais: admin carrega .txt → sync → cliente vê cargas → modal salva norma. (Páginas e API já verificadas no ar; falta o teste com os arquivos do usuário.)
 4. ~~exibir solicitações pendentes na página do cliente~~ ✅ Implementado como opção (a) em 26/12/2026 (push `0a498ff`, verificado no ar).
-5. Futuro (não aprovado ainda — não implementar sem pedido): senha no `/admin`, domínio próprio.
+5. ~~Futuro (não aprovado ainda): senha no `/admin`~~ ✅ **Implementado em 27/12/2026** (commit `be4dcda`, camada de segurança completa — ver seção 4.2). Falta apenas o push (aguardando OK do usuário) e definir `ADMIN_PASSWORD` no Render. Domínio próprio continua não aprovado.
+6. ⚠️ **Após o push do commit `be4dcda`, o `/admin` do Render ficará bloqueado (503) até o usuário definir a env var `ADMIN_PASSWORD` no dashboard do Render** (Environment).
 
 ## 6.1 Módulo: Solicitações de alteração de norma (26/12/2026 — formato final pedido pelo usuário)
 

@@ -18,6 +18,36 @@ document.querySelectorAll('.menu-link').forEach((link) => {
   });
 });
 
+// ===== Segurança: token CSRF e sessão de administrador =====
+// O token é entregue pelo servidor após login (GET /api/auth/status).
+// Fica em window.tokenCSRF para que o módulo solicitacoes.js também use.
+window.tokenCSRF = '';
+
+async function obterTokenCSRF() {
+  try {
+    const resposta = await fetch('/api/auth/status');
+    const dados = await resposta.json();
+    if (dados.autenticado) window.tokenCSRF = dados.csrfToken || '';
+  } catch (erro) {
+    // Sem servidor ou sem configuração: as rotas de admin vão responder 401/503
+  }
+}
+
+// Botão "Sair": encerra a sessão e volta para a página de login
+const btnSair = document.getElementById('btnSair');
+if (btnSair) {
+  btnSair.addEventListener('click', async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch (erro) {
+      // mesmo sem servidor, encerra a sessão local redirecionando
+    }
+    window.location.href = '/login-admin';
+  });
+}
+
+obterTokenCSRF();
+
 // ===== Estado dos arquivos =====
 let mapaNormas = new Map(); // chave: SEQPRODUTO -> valor: campo NORMA (ou '' se não houver)
 let mapaBancoCompleto = new Map(); // chave: SEQPRODUTO normalizado -> linha completa do banco de dados (Cad_log.txt)
@@ -331,9 +361,20 @@ async function sincronizarServidor(semNorma) {
   try {
     const resposta = await fetch('/api/verificacao', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-csrf-token': window.tokenCSRF || '',
+      },
       body: JSON.stringify({ produtos }),
     });
+
+    // Sessão expirada/inválida: orienta o administrador a entrar de novo
+    if (resposta.status === 401 || resposta.status === 403) {
+      statusSinc.textContent = '🔒 Sessão inválida ou expirada. Faça login novamente.';
+      setTimeout(() => { window.location.href = '/login-admin'; }, 2000);
+      return;
+    }
+
     const resultado = await resposta.json();
 
     if (resultado.ok) {

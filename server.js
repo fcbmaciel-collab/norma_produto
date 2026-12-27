@@ -10,6 +10,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORTA = process.env.PORT || 3000;
@@ -72,6 +73,60 @@ const colunasSolicitacoes = [
 for (const coluna of colunasSolicitacoes) {
   try { db.exec(`ALTER TABLE solicitacoes_norma ADD COLUMN ${coluna}`); } catch (e) { /* já existe */ }
 }
+
+// =========================================================
+// Módulo de segurança (26/12/2026)
+// Autenticação de administrador, sessões, CSRF, rate limiting,
+// validação de entradas e auditoria — tudo no servidor.
+//
+// A senha administrativa vem da variável de ambiente ADMIN_PASSWORD
+// (definir no Render e/ou no ambiente local). Ela NUNCA é gravada em
+// disco nem vai para o git. Sem a variável definida, as rotas e a página
+// administrativa ficam BLOQUEADAS (fail-closed).
+// =========================================================
+
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const ADMIN_ATIVO = ADMIN_PASSWORD.length > 0;
+const SENHA_SALT = ADMIN_ATIVO ? crypto.randomBytes(16) : null;
+// Hash da senha apenas em memória (comparação em tempo constante)
+const SENHA_HASH = ADMIN_ATIVO ? crypto.scryptSync(ADMIN_PASSWORD, SENHA_SALT, 64) : null;
+const SESSAO_HORAS = 12;
+const COOKIE_SESSAO = 'norma_sessao';
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS sessoes (
+    token_hash TEXT PRIMARY KEY,
+    csrf_token TEXT NOT NULL,
+    criado_em TEXT DEFAULT (datetime('now', 'localtime')),
+    expira_em TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS auditoria (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    quando TEXT DEFAULT (datetime('now', 'localtime')),
+    acao TEXT NOT NULL,
+    ip TEXT,
+    detalhe TEXT
+  );
+`);
+
+const stmtsSeguranca = {
+  criarSessao: db.prepare(
+    `INSERT INTO sessoes (token_hash, csrf_token, expira_em)
+     VALUES (?, ?, datetime('now', 'localtime', '+${SESSAO_HORAS} hours'))`
+  ),
+  buscarSessao: db.prepare(`
+    SELECT token_hash, csrf_token FROM sessoes
+    WHERE token_hash = ? AND expira_em > datetime('now', 'localtime')
+  `),
+  renovarSessao: db.prepare(
+    `UPDATE sessoes SET expira_em = datetime('now', 'localtime', '+${SESSAO_HORAS} hours') WHERE token_hash = ?`
+  ),
+  deletarSessao: db.prepare('DELETE FROM sessoes WHERE token_hash = ?'),
+  limparExpiradas: db.prepare(`DELETE FROM sessoes WHERE expira_em <= datetime('now', 'localtime')`),
+  auditoriaInserir: db.prepare('INSERT INTO auditoria (acao, ip, detalhe) VALUES (?, ?, ?)'),
+  auditoriaListar: db.prepare('SELECT * FROM auditoria ORDER BY id DESC LIMIT 200'),
+};
 
 const stmts = {
   limparProdutos: db.prepare('DELETE FROM produtos_sem_norma'),
@@ -178,13 +233,193 @@ const TIPOS = {
   '.ico': 'image/x-icon',
 };
 
+// ===== Utilitários de segurança =====
+
+// IP do cliente (x-forwarded-for quando atrás de proxy, ex.: Render)
+function ipCliente(req) {
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.length > 0) return xff.split(',')[0].trim().slice(0, 100);
+  return String(req.socket.remoteAddress || 'desconhecido').slice(0, 100);
+}
+
+function cookiesDaReq(req) {
+  const mapa = new Map();
+  const cab = req.headers.cookie;
+  if (!cab) return mapa;
+  cab.split(';').forEach((parte) => {
+    const idx = parte.indexOf('=');
+    if (idx > 0) mapa.set(parte.slice(0, idx).trim(), parte.slice(idx + 1).trim());
+  });
+  return mapa;
+}
+
+// Comparação em tempo constante (evita vazamento por timing)
+function comparacaoSegura(a, b) {
+  const ba = Buffer.from(String(a));
+  const bb = Buffer.from(String(b));
+  if (ba.length === 0 || ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+// Rate limiting simples em memória (por chave, ex.: IP)
+const limites = new Map();
+function excedeuLimite(chave, maximo, janelaMs) {
+  const agora = Date.now();
+  const registro = limites.get(chave);
+  if (!registro || agora > registro.resetEm) {
+    limites.set(chave, { count: 1, resetEm: agora + janelaMs });
+    return false;
+  }
+  registro.count += 1;
+  return registro.count > maximo;
+}
+
+// Sanitização/validação de texto vindo do cliente:
+// remove caracteres de controle, aparça espaços e limita o tamanho
+function texto(valor, maximo = 200) {
+  return String(valor == null ? '' : valor)
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maximo);
+}
+
+function auditar(acao, ip, detalhe) {
+  try {
+    stmtsSeguranca.auditoriaInserir.run(acao, String(ip || '').slice(0, 100), String(detalhe || '').slice(0, 500));
+  } catch (e) { /* auditoria não deve bloquear o fluxo */ }
+}
+
+function senhaCorreta(senha) {
+  if (!ADMIN_ATIVO) return false;
+  return comparacaoSegura(crypto.scryptSync(String(senha), SENHA_SALT, 64), SENHA_HASH);
+}
+
+// Sessão válida a partir do cookie? (com renovação deslizante de 12 h)
+function sessaoDaReq(req) {
+  const token = cookiesDaReq(req).get(COOKIE_SESSAO);
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  let sessao = null;
+  try { sessao = stmtsSeguranca.buscarSessao.get(tokenHash); } catch (e) { return null; }
+  if (!sessao) return null;
+  try { stmtsSeguranca.renovarSessao.run(tokenHash); } catch (e) { /* não bloqueia */ }
+  return { tokenHash, csrfToken: sessao.csrf_token };
+}
+
+// Porta de entrada das rotas administrativas:
+// 503 quando a administração nem está configurada; 401 sem sessão válida
+function exigirAdmin(req, res) {
+  if (!ADMIN_ATIVO) {
+    enviarJSON(res, 503, { ok: false, erro: 'Administração não configurada no servidor (defina ADMIN_PASSWORD).' });
+    return null;
+  }
+  const sessao = sessaoDaReq(req);
+  if (!sessao) {
+    enviarJSON(res, 401, { ok: false, erro: 'Sessão inválida ou expirada. Faça login em /login-admin.' });
+    return null;
+  }
+  return sessao;
+}
+
+// Proteção CSRF: escrita administrativa exige o token da sessão no header
+function exigirCSRF(req, res, sessao) {
+  const token = req.headers['x-csrf-token'];
+  if (typeof token !== 'string' || !comparacaoSegura(token, sessao.csrfToken)) {
+    enviarJSON(res, 403, { ok: false, erro: 'Token de segurança inválido. Recarregue a página (F5) e tente novamente.' });
+    return false;
+  }
+  return true;
+}
+
+function definirCookieSessao(res, req, token, maxAge) {
+  const proto = req.headers['x-forwarded-proto'];
+  const seguro = proto === 'https' || process.env.FORCAR_HTTPS === '1';
+  const partes = [
+    `${COOKIE_SESSAO}=${token}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Strict',
+    `Max-Age=${maxAge}`,
+  ];
+  if (seguro) partes.push('Secure');
+  res.setHeader('Set-Cookie', partes.join('; '));
+}
+
 // ===== Servidor =====
 const servidor = http.createServer(async (req, res) => {
   const caminho = new URL(req.url, `http://${req.headers.host}`).pathname;
 
   try {
+    // Rate limiting global para escritas na API (120/min por IP)
+    if (req.method === 'POST' && caminho.startsWith('/api/')) {
+      if (excedeuLimite(`escrita:${ipCliente(req)}`, 120, 60 * 1000)) {
+        return enviarJSON(res, 429, { ok: false, erro: 'Muitas requisições. Aguarde um momento.' });
+      }
+    }
+
+    // ===== Autenticação do administrador =====
+
+    // Login: valida a senha e cria a sessão (cookie HttpOnly)
+    if (caminho === '/api/auth/login' && req.method === 'POST') {
+      const ip = ipCliente(req);
+      // Proteção específica contra força bruta: 10 tentativas / 15 min por IP
+      if (excedeuLimite(`login:${ip}`, 10, 15 * 60 * 1000)) {
+        auditar('login_bloqueado', ip, 'Excesso de tentativas');
+        return enviarJSON(res, 429, { ok: false, erro: 'Muitas tentativas de login. Aguarde 15 minutos.' });
+      }
+      if (!ADMIN_ATIVO) {
+        return enviarJSON(res, 503, { ok: false, erro: 'Administração não configurada no servidor (defina a variável de ambiente ADMIN_PASSWORD).' });
+      }
+      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const senha = String(dados.senha || '');
+      if (senha.length === 0 || senha.length > 200 || !senhaCorreta(senha)) {
+        auditar('login_falha', ip, 'Senha incorreta');
+        return enviarJSON(res, 401, { ok: false, erro: 'Senha incorreta.' });
+      }
+      const token = crypto.randomBytes(32).toString('hex');
+      const csrfToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      stmtsSeguranca.criarSessao.run(tokenHash, csrfToken);
+      auditar('login_ok', ip, '');
+      definirCookieSessao(res, req, token, SESSAO_HORAS * 3600);
+      return enviarJSON(res, 200, { ok: true, csrfToken });
+    }
+
+    // Logout: encerra a sessão atual
+    if (caminho === '/api/auth/logout' && req.method === 'POST') {
+      const sessao = exigirAdmin(req, res);
+      if (!sessao) return;
+      try { stmtsSeguranca.deletarSessao.run(sessao.tokenHash); } catch (e) { /* ignora */ }
+      auditar('logout', ipCliente(req), '');
+      definirCookieSessao(res, req, '', 0);
+      return enviarJSON(res, 200, { ok: true });
+    }
+
+    // Status da autenticação (público: informa se a administração está configurada;
+    // entrega o token CSRF apenas para quem já tem sessão válida)
+    if (caminho === '/api/auth/status' && req.method === 'GET') {
+      const sessao = ADMIN_ATIVO ? sessaoDaReq(req) : null;
+      return enviarJSON(res, 200, {
+        ok: true,
+        configurado: ADMIN_ATIVO,
+        autenticado: !!sessao,
+        csrfToken: sessao ? sessao.csrfToken : null,
+      });
+    }
+
+    // Auditoria (somente admin autenticado)
+    if (caminho === '/api/auditoria' && req.method === 'GET') {
+      const sessao = exigirAdmin(req, res);
+      if (!sessao) return;
+      return enviarJSON(res, 200, { ok: true, registros: stmtsSeguranca.auditoriaListar.all() });
+    }
     // --- API: sincronizar resultado da verificação (vindo do /admin) ---
+    // PROTEGIDO: exige sessão de administrador + token CSRF
     if (caminho === '/api/verificacao' && req.method === 'POST') {
+      const sessaoAdmin = exigirAdmin(req, res);
+      if (!sessaoAdmin) return;
+      if (!exigirCSRF(req, res, sessaoAdmin)) return;
+
       const dados = JSON.parse((await lerCorpo(req)) || '{}');
       const produtos = Array.isArray(dados.produtos) ? dados.produtos.slice(0, MAX_REGISTROS) : [];
 
@@ -196,9 +431,9 @@ const servidor = http.createServer(async (req, res) => {
           if (!seq) continue;
           stmts.inserirProduto.run(
             seq,
-            String(p.descricao || '').trim(),
-            String(p.carga || '').trim(),
-            String(p.fornecedor || '').trim()
+            texto(p.descricao, 500),
+            texto(p.carga, 100),
+            texto(p.fornecedor, 500)
           );
         }
         db.exec('COMMIT');
@@ -207,6 +442,7 @@ const servidor = http.createServer(async (req, res) => {
         throw erro;
       }
 
+      auditar('sincronizacao', ipCliente(req), `${produtos.length} registro(s)`);
       return enviarJSON(res, 200, { ok: true, recebidos: produtos.length });
     }
 
@@ -262,14 +498,14 @@ const servidor = http.createServer(async (req, res) => {
 
       const resultado = stmts.inserirNorma.run(
         seq,
-        String(dados.descricao || '').trim(),
-        String(dados.norma || '').trim(),
-        String(dados.altura || '').trim(),
-        String(dados.largura || '').trim(),
-        String(dados.profundidade || '').trim(),
-        String(dados.peso || '').trim(),
-        String(dados.dataFabricacao || '').trim(),
-        String(dados.dataValidade || '').trim()
+        texto(dados.descricao, 500),
+        texto(dados.norma, 200),
+        texto(dados.altura, 100),
+        texto(dados.largura, 100),
+        texto(dados.profundidade, 100),
+        texto(dados.peso, 100),
+        texto(dados.dataFabricacao, 50),
+        texto(dados.dataValidade, 50)
       );
       // Módulo solicitações: norma salva => solicitações pendentes do produto viram "atendida"
       try { stmts.resolverSolicitacoes.run(seq); } catch (e) { /* não bloqueia o fluxo */ }
@@ -288,32 +524,44 @@ const servidor = http.createServer(async (req, res) => {
     // Carga aceita (novo formato): {seqproduto, descricao, norma, altura, largura,
     // profundidade, peso, dataFabricacao, dataValidade} — dados da linha do Cad_log.txt
     if (caminho === '/api/solicitacoes' && req.method === 'POST') {
+      // PROTEGIDO: exige sessão de administrador + token CSRF
+      const sessaoAdmin = exigirAdmin(req, res);
+      if (!sessaoAdmin) return;
+      if (!exigirCSRF(req, res, sessaoAdmin)) return;
+
       const dados = JSON.parse((await lerCorpo(req)) || '{}');
-      const seq = String(dados.seqproduto || '').trim();
+      const seq = texto(dados.seqproduto, 100);
       if (!seq) return enviarJSON(res, 400, { ok: false, erro: 'Informe o código do produto.' });
 
       const resultado = stmts.criarSolicitacao.run(
         seq,
-        String(dados.descricao || '').trim(),
-        String(dados.norma || '').trim(),
-        String(dados.altura || '').trim(),
-        String(dados.largura || '').trim(),
-        String(dados.profundidade || '').trim(),
-        String(dados.peso || '').trim(),
-        String(dados.dataFabricacao || '').trim(),
-        String(dados.dataValidade || '').trim()
+        texto(dados.descricao, 500),
+        texto(dados.norma, 200),
+        texto(dados.altura, 100),
+        texto(dados.largura, 100),
+        texto(dados.profundidade, 100),
+        texto(dados.peso, 100),
+        texto(dados.dataFabricacao, 50),
+        texto(dados.dataValidade, 50)
       );
+      auditar('solicitacao_criada', ipCliente(req), `produto ${seq}`);
       return enviarJSON(res, 200, { ok: true, id: Number(resultado.lastInsertRowid) });
     }
 
-    // Listar solicitações (mais recentes primeiro)
+    // Listar solicitações (mais recentes primeiro) — PROTEGIDO (admin)
     if (caminho === '/api/solicitacoes' && req.method === 'GET') {
+      const sessaoAdmin = exigirAdmin(req, res);
+      if (!sessaoAdmin) return;
       const linhas = stmts.listarSolicitacoes.all();
       return enviarJSON(res, 200, { ok: true, solicitacoes: linhas });
     }
 
-    // Cancelar solicitação pendente (não cancela as já atendidas)
+    // Cancelar solicitação pendente (não cancela as já atendidas) — PROTEGIDO (admin + CSRF)
     if (caminho === '/api/solicitacoes/cancelar' && req.method === 'POST') {
+      const sessaoAdmin = exigirAdmin(req, res);
+      if (!sessaoAdmin) return;
+      if (!exigirCSRF(req, res, sessaoAdmin)) return;
+
       const dados = JSON.parse((await lerCorpo(req)) || '{}');
       const id = Number(dados.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -323,11 +571,15 @@ const servidor = http.createServer(async (req, res) => {
       if (Number(resultado.changes) === 0) {
         return enviarJSON(res, 404, { ok: false, erro: 'Solicitação não encontrada ou já atendida.' });
       }
+      auditar('solicitacao_cancelada', ipCliente(req), `id ${id}`);
       return enviarJSON(res, 200, { ok: true });
     }
 
-    // --- Backup do banco de dados ---
+    // --- Backup do banco de dados — PROTEGIDO (exige sessão de admin) ---
     if (caminho === '/api/backup' && req.method === 'GET') {
+      const sessaoAdmin = exigirAdmin(req, res);
+      if (!sessaoAdmin) return;
+      auditar('backup', ipCliente(req), '');
       // Grava o WAL no arquivo principal antes de copiar, senão o backup
       // vem vazio/incompleto (dados ficam no arquivo -wal até o checkpoint)
       try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) { /* ignora */ }
@@ -346,11 +598,19 @@ const servidor = http.createServer(async (req, res) => {
     }
 
     // --- Páginas ---
+    // Página do cliente: pública (clientes não fazem login)
     if (req.method === 'GET' && (caminho === '/' || caminho === '/index.html')) {
       return servirArquivo(res, 'cliente.html');
     }
+    // Página administrativa: exige sessão válida; sem sessão mostra o login
     if (req.method === 'GET' && (caminho === '/admin' || caminho === '/admin/')) {
+      const sessaoAdmin = ADMIN_ATIVO ? sessaoDaReq(req) : null;
+      if (!sessaoAdmin) return servirArquivo(res, 'login.html');
       return servirArquivo(res, 'index.html');
+    }
+    // Página de login do administrador
+    if (req.method === 'GET' && (caminho === '/login-admin' || caminho === '/login')) {
+      return servirArquivo(res, 'login.html');
     }
 
     // --- Arquivos estáticos ---
@@ -386,6 +646,12 @@ function servirArquivo(res, nomeArquivo) {
   res.end(conteudo);
 }
 
+// Limpa sessões expiradas ao iniciar e a cada 10 minutos
+try { stmtsSeguranca.limparExpiradas.run(); } catch (e) { /* ignora */ }
+setInterval(() => {
+  try { stmtsSeguranca.limparExpiradas.run(); } catch (e) { /* ignora */ }
+}, 10 * 60 * 1000);
+
 servidor.listen(PORTA, '0.0.0.0', () => {
   console.log('='.repeat(52));
   console.log('  Norma do Produto — servidor multiusuário');
@@ -393,5 +659,6 @@ servidor.listen(PORTA, '0.0.0.0', () => {
   console.log(`  Cliente:  http://localhost:${PORTA}/`);
   console.log(`  Admin:    http://localhost:${PORTA}/admin`);
   console.log(`  Banco:    ${ARQUIVO_DB}`);
+  console.log(`  Segurança: ${ADMIN_ATIVO ? 'ativa (ADMIN_PASSWORD definida)' : '⚠️ ADMIN NÃO DEFINIDA — /admin e rotas de admin bloqueadas'}`);
   console.log('='.repeat(52));
 });

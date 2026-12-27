@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Acesso Administrativo — Norma do Produto</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="corpo-login">
+
+  <main class="login-container">
+    <form class="login-card" id="formLogin" autocomplete="off">
+      <h1 class="login-titulo">🔐 Acesso Administrativo</h1>
+      <p class="login-info" id="loginInfo">Informe a senha de administrador para acessar a ferramenta de verificação.</p>
+
+      <label class="login-label" for="campoSenha">Senha</label>
+      <input class="login-campo" type="password" id="campoSenha" name="senha"
+             autocomplete="current-password" maxlength="200" required>
+
+      <button class="card-botao login-botao" type="submit" id="btnEntrar">Entrar</button>
+      <p class="login-erro" id="loginErro" role="alert"></p>
+    </form>
+  </main>
+
+  <script src="login.js"></script>
+</body>
+</html>

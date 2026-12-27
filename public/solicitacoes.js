@@ -139,7 +139,10 @@
     try {
       const resposta = await fetch('/api/solicitacoes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-csrf-token': window.tokenCSRF || '',
+        },
         body: JSON.stringify({
           seqproduto: produtoAtual.seqproduto,
           descricao: produtoAtual.desccompleta,
@@ -152,6 +155,13 @@
           dataValidade: produtoAtual.dataValidade,
         }),
       });
+      // Sessão expirada/inválida: orienta o administrador a entrar de novo
+      if (resposta.status === 401 || resposta.status === 403) {
+        alert('Sessão inválida ou expirada. Você será levado à página de login.');
+        window.location.href = '/login-admin';
+        return;
+      }
+
       const resultado = await resposta.json();
 
       if (!resultado.ok) {

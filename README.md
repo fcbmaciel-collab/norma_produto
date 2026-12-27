@@ -61,3 +61,19 @@ pagina-produtos/
     ├── solicitacoes.js  ← módulo de solicitações de alteração de norma (admin)
     └── styles.css
 ```
+## Segurança (26/12/2026)
+
+- **Senha administrativa**: variável de ambiente `ADMIN_PASSWORD` (nunca vai para o git nem para o disco).
+  - Local (Git Bash): `ADMIN_PASSWORD=sua-senha node server.js`
+  - Local (cmd): `set ADMIN_PASSWORD=sua-senha&& node server.js`
+  - Render: Dashboard → seu serviço → Environment → add `ADMIN_PASSWORD`
+  - **Sem a variável definida, `/admin` e as rotas administrativas ficam BLOQUEADAS (fail-closed).**
+- **Rotas protegidas** (exigem sessão de administrador; as de escrita também exigem token CSRF no header `x-csrf-token`):
+  - `POST /api/verificacao`, `POST /api/solicitacoes`, `GET /api/solicitacoes`, `POST /api/solicitacoes/cancelar`, `GET /api/backup`, `GET /api/auditoria`
+  - A página `/admin` sem sessão válida mostra a página de login (`/login-admin`).
+- **Rotas públicas** (clientes não fazem login): `/` (cliente), `/api/produtos`, `/api/cargas`, `/api/fornecedores`, `POST /api/normas`, `/api/auth/status`.
+- **Sessões**: cookie `norma_sessao` HttpOnly + SameSite=Strict (+ Secure quando atrás de HTTPS), validade 12 h com renovação deslizante; token da sessão guardado no banco apenas como hash SHA-256.
+- **Rate limiting** (memória, por IP): login 10 tentativas/15 min (429); escritas na API 120/min (429).
+- **Validação de entradas**: sanitização (remove caracteres de controle) e limites de tamanho por campo no servidor.
+- **Auditoria**: tabela `auditoria` registra login_ok, login_falha, login_bloqueado, logout, sincronizacao, solicitacao_criada, solicitacao_cancelada e backup. Consulta: `GET /api/auditoria` (admin autenticado).
+- **Botão "Sair"** no cabeçalho do `/admin` encerra a sessão.
