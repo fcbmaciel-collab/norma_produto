@@ -50,7 +50,7 @@ obterTokenCSRF();
 
 // ===== Estado dos arquivos =====
 let mapaNormas = new Map(); // chave: SEQPRODUTO -> valor: campo NORMA (ou '' se não houver)
-let mapaBancoCompleto = new Map(); // chave: SEQPRODUTO normalizado -> linha completa do banco de dados (Cad_log.txt)
+let mapaBancoCompleto = new Map(); // chave: SEQPRODUTO normalizado -> linha completa do banco de dados (CadastroLogistico.txt)
 let produtosArquivo = [];   // registros do arquivo de pesquisa: { codigo, descricao }
 let produtosSemNormaAtual = []; // lista exibida na tabela (para o clique nas linhas)
 let arquivoBanco = null;
@@ -513,7 +513,7 @@ function normalizar(texto) {
 }
 
 // ===== API de busca usada pelo módulo solicitacoes.js =====
-// Retorna a linha completa do banco de dados (Cad_log.txt) cujo
+// Retorna a linha completa do banco de dados (CadastroLogistico.txt) cujo
 // SEQPRODUTO corresponde ao código informado, ou null se não houver.
 window.buscarNoBanco = function (codigo) {
   const chave = normalizar(String(codigo || '').trim());

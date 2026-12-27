@@ -3,7 +3,7 @@
 //
 // Fluxo (definido pelo usuário em 26/12/2026):
 //   1. O admin digita um código na caixa "Código do produto";
-//   2. O código é buscado no banco de dados (Cad_log.txt), na coluna
+//   2. O código é buscado no banco de dados (CadastroLogistico.txt), na coluna
 //      SEQPRODUTO — a busca usa window.buscarNoBanco(), exposto por
 //      script.js quando o arquivo é carregado;
 //   3. Se encontrado, a tabela da seção é carregada com os dados da
@@ -50,7 +50,7 @@
       corpoSolicitacoes.innerHTML = '';
       btnSolEnviar.disabled = true;
       infoSolicitacoes.textContent =
-        'Informe o código do produto para buscar no banco de dados (Cad_log.txt).';
+        'Informe o código do produto para buscar no banco de dados (CadastroLogistico.txt).';
       return;
     }
 
@@ -60,7 +60,7 @@
       corpoSolicitacoes.innerHTML = '';
       btnSolEnviar.disabled = true;
       infoSolicitacoes.textContent =
-        '⚠️ Carregue o banco de dados (Cad_log.txt) antes de buscar um código.';
+        '⚠️ Carregue o banco de dados (CadastroLogistico.txt) antes de buscar um código.';
       return;
     }
 
@@ -72,7 +72,7 @@
       corpoSolicitacoes.innerHTML = '';
       btnSolEnviar.disabled = true;
       infoSolicitacoes.textContent =
-        `❌ Código "${codigo}" não encontrado. Verifique se o banco de dados (Cad_log.txt) está correto.`;
+        `❌ Código "${codigo}" não encontrado. Verifique se o banco de dados (CadastroLogistico.txt) está correto.`;
       return;
     }
 

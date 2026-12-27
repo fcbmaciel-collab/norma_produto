@@ -23,7 +23,7 @@ node server.js
 2. A verificação gera a lista de produtos sem norma e **sincroniza automaticamente com o servidor** (tabela `produtos_sem_norma`)
 3. A página do cliente (`/`) lê `GET /api/cargas` e preenche a caixa "Numero da Carga" (atualiza a cada 15 s). Sem dados, mostra **"Sem cargas no momento"**
 4. O salvamento da janela "Nova norma do Produto" (página do cliente) grava na tabela `normas` do servidor
-5. **Solicitações de alteração de norma**: na seção do admin, o admin digita o "Código do produto" — o sistema busca no banco de dados (`Cad_log.txt`) pela coluna `SEQPRODUTO` e exibe a linha na tabela da seção (COD PRODUTO, DESC PRODUTO, NORMA, ALTURA, LARGURA, PROFUNDIDADE, PESO, DATA DE FABRICAÇÃO, DATA DE VALIDADE). O botão abaixo da tabela envia a solicitação; ela é marcada automaticamente como "atendida" quando uma norma do produto é salva no servidor. **Produtos com solicitação pendente aparecem automaticamente na tabela da página do cliente** (opção (a)); quando o cliente salva a norma do produto, a solicitação é resolvida e o produto sai da tabela
+5. **Solicitações de alteração de norma**: na seção do admin, o admin digita o "Código do produto" — o sistema busca no banco de dados (`CadastroLogistico.txt`) pela coluna `SEQPRODUTO` e exibe a linha na tabela da seção (COD PRODUTO, DESC PRODUTO, NORMA, ALTURA, LARGURA, PROFUNDIDADE, PESO, DATA DE FABRICAÇÃO, DATA DE VALIDADE). O botão abaixo da tabela envia a solicitação; ela é marcada automaticamente como "atendida" quando uma norma do produto é salva no servidor. **Produtos com solicitação pendente aparecem automaticamente na tabela da página do cliente** (opção (a)); quando o cliente salva a norma do produto, a solicitação é resolvida e o produto sai da tabela
 
 ## API
 
