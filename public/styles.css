@@ -785,3 +785,21 @@ body {
   color: var(--erro);
   border-color: var(--erro);
 }
+
+/* ===== Relatório de importação (aditivo — módulo importacao.js) ===== */
+.relatorio-importacao {
+  white-space: pre-line;
+  margin-top: 0.6rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--texto-secundario);
+  background: var(--fundo-secundario, #111827);
+  border: 1px solid var(--borda, #263244);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+}
+
+.relatorio-importacao:empty {
+  display: none;
+}

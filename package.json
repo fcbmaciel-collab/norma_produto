@@ -4,7 +4,8 @@
   "description": "Verificação de normas de produtos — servidor multiusuário (zero dependências)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test tests/"
   },
   "engines": {
     "node": ">=22.13.0"

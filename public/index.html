@@ -32,6 +32,7 @@
         <p class="area-arquivo-texto">Nenhum banco de dados carregado.</p>
         <button class="card-botao" id="btnArquivo">📂 Selecionar banco de dados (.txt)</button>
         <input type="file" id="inputArquivo" accept=".txt" hidden>
+        <p class="relatorio-importacao" id="relatorioBanco"></p>
       </div>
 
       <!-- Campo 2: produtos sem norma -->
@@ -40,6 +41,7 @@
         <p class="area-arquivo-texto">Nenhum arquivo de produtos carregado.</p>
         <button class="card-botao" id="btnProdutos">📂 Selecionar arquivo de produtos (.txt)</button>
         <input type="file" id="inputProdutos" accept=".txt" hidden>
+        <p class="relatorio-importacao" id="relatorioProdutos"></p>
       </div>
 
     </section>
@@ -176,6 +178,7 @@
     </div>
   </div>
 
+  <script src="importacao.js"></script>
   <script src="script.js"></script>
   <script src="solicitacoes.js"></script>
 </body>

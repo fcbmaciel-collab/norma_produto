@@ -4,4 +4,4 @@ normas.db-wal
 normas.db-shm
 
 # Dependências (se adicionadas no futuro)
-node_modules/
+node_modules/normas_smoke.db*

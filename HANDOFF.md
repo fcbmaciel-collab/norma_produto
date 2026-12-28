@@ -1,7 +1,7 @@
 # HANDOFF — Norma do Produto
 
 > Documento-resumo do projeto completo. Feito para servir de contexto em novas sessões
-> ou ao migrar o trabalho para outro projeto. Última atualização: 26/12/2026.
+> ou ao migrar o trabalho para outro projeto. Última atualização: 28/12/2026.
 >
 > 🌐 **Produção**: https://norma-produto.onrender.com (Cliente: `/` · Admin: `/admin`)
 
@@ -59,9 +59,9 @@ Sistema **"Norma do Produto"** para verificação de normas de produtos:
 ## 4. Regras de negócio (decididas pelo usuário)
 
 ### Arquivos de entrada (formato .txt)
-- Parser em `script.js` (`parseTabela`): separa campos por `;` `,` tab ou `|`; primeira linha é cabeçalho se contiver `SEQPRODUTO` ou `DESCRICAO_1`.
-- **Arquivo 1 — "banco de dados"**: usado para checar normas. Colunas usadas: `SEQPRODUTO` (código) e `NORMA` (campo de norma).
-- **Arquivo 2 — arquivo de pesquisa (produtos a verificar)**: coluna do código = `SEQPRODUTO`.
+- Parser em **`public/importacao.js`** (módulo UMD, usado pelo navegador e pelos testes Node): detecta codificação (UTF-8, CP850, Windows-1252), delimitador (`;` `,` tab `|`), respeita campos entre aspas e reconhece o cabeçalho pelos identificadores `SEQPRODUTO` **ou** `CODIGO` — nunca assume que a primeira coluna é o identificador. Ver seção 4.3.
+- **Arquivo 1 — "banco de dados" (`CadastroLogístico.txt`)**: usado para checar normas. Colunas usadas: identificador (`SEQPRODUTO` ou `CODIGO`) e `NORMA`.
+- **Arquivo 2 — arquivo de pesquisa (`BaseCritica.txt`)**: coluna do código = `SEQPRODUTO` (ou `CODIGO`).
 
 ### Lógica da verificação
 Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se **não existir** no banco de dados **ou** se existir com o campo `NORMA` vazio.
@@ -111,6 +111,20 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 - **Rotas públicas** (clientes não autenticam): `/`, `/api/produtos`, `/api/cargas`, `/api/fornecedores`, `POST /api/normas`, `/api/auth/status`.
 - ⚠️ **Importante para o deploy**: no Render é preciso definir a env var `ADMIN_PASSWORD`, senão o `/admin` fica bloqueado após o deploy.
 
+## 4.3 Correção da importação de arquivos (28/12/2026)
+
+**Problema**: ao importar `CadastroLogístico.txt` (3.275 registros, 19 colunas, CP850, tab), o sistema carregava só ~41-43 registros. Causa: (1) o arquivo é CP850, não UTF-8; (2) o cabeçalho usa `CODIGO`, não `SEQPRODUTO`; (3) o parser antigo usava a primeira coluna (`RUA`, só 43 valores distintos) como identificador, colapsando produtos via `Map`.
+
+**Solução — novo módulo `public/importacao.js`** (UMD: `window.Importacao` no navegador, `module.exports` nos testes):
+- `decodificar(bytes)`: tenta UTF-8 com flag fatal; se falhar, pontua CP850 vs Windows-1252 contando acentos do português. Tabela CP850 validada byte a byte contra o iconv do sistema no arquivo real.
+- `detectarDelimitador(texto)`: pontua tab/`;`/`|`/`,` nas primeiras 200 linhas com `consistência × média de campos` (evita escolher tab quando o delimitador real é `;` e há linhas incompletas).
+- `dividirLinha(linha, delim)`: divisão consciente de aspas (campo entre aspas nunca é dividido; `""` vira aspa literal dentro de campo).
+- `acharIndiceIdentificador`: reconhece `SEQPRODUTO`/`CODIGO` (exact match, depois "contém"); cabeçalho não reconhecido → mensagem explicativa pedindo formato compatível.
+- `parseArquivo(dados, nome)`: orquestra tudo e produz **relatório de importação**: nome do arquivo, codificação, delimitador, linhas lidas, registros válidos/rejeitados, códigos duplicados, coluna identificadora. O relatório aparece na UI (`#relatorioBanco`, `#relatorioProdutos`).
+- `script.js`: ambos os carregadores de arquivo agora usam `Importacao.parseArquivo()` (leitura via ArrayBuffer); nada de lógica duplicada.
+
+**Testes**: `tests/importacao.test.js` (node:test nativo, `npm test`) — 15 testes cobrindo os 12 cenários obrigatórios do protocolo do usuário + detecção de delimitador/codificação. **Todos passando, incluindo o teste 8c com o arquivo real `CadastroLogístico.txt`: 3.275 registros válidos, 0 rejeitados, 0 duplicados, CP850, tab, identificador `CODIGO`.**
+
 ## 5. Preferências do usuário (não violar)
 
 - Toda a comunicação e UI em **português brasileiro**.
@@ -144,16 +158,20 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 ```
 pagina-produtos/            (git: fcbmaciel-collab/norma_produto)
 ├── server.js               ← servidor HTTP + SQLite (zero deps)
-├── package.json            ← engines: node >=22.13.0, start: node server.js
+├── package.json            ← engines: node >=22.13.0, start: node server.js, test: node --test tests/
 ├── README.md               ← instruções de uso e deploy
 ├── HANDOFF.md              ← este documento
 ├── .gitignore              ← exclui normas.db, -wal, -shm
+├── tests/
+│   └── importacao.test.js  ← 15 testes do módulo de importação (node:test)
 └── public/
     ├── index.html          ← página /admin (verificação)
-    ├── script.js           ← lógica do admin (parser, verificação, filtros, modal, sync)
+    ├── script.js           ← lógica do admin (verificação, filtros, modal, sync)
+    ├── importacao.js       ← módulo de importação (codificação, delimitador, aspas, cabeçalho)
     ├── cliente.html        ← página / (cliente)
     ├── cliente.js          ← polling cargas/fornecedores/produtos a cada 15 s
     ├── solicitacoes.js     ← módulo de solicitações de alteração de norma (admin)
+    ├── login.html / login.js ← página de login do admin
     └── styles.css          ← estilos compartilhados
 ```
 
@@ -161,7 +179,6 @@ pagina-produtos/            (git: fcbmaciel-collab/norma_produto)
 
 ```bash
 cd pagina-produtos
-node server.js
-# Admin:   http://localhost:3000/admin
-# Cliente: http://localhost:3000/
+node server.js        # Admin: http://localhost:3000/admin · Cliente: http://localhost:3000/
+npm test              # testes do módulo de importação (node --test)
 ```

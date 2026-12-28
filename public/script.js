@@ -76,13 +76,25 @@ document.getElementById('inputArquivo').addEventListener('change', (evento) => {
 
   const leitor = new FileReader();
   leitor.onload = (ev) => {
-    const { cabecalho, linhas } = parseTabela(ev.target.result);
+    // Importação robusta: detecção de codificação, delimitador e cabeçalho
+    // (SEQPRODUTO ou CODIGO) feita pelo módulo importacao.js
+    const resultado = window.Importacao.parseArquivo(new Uint8Array(ev.target.result), arquivo.name);
+    if (!resultado.ok) {
+      mapaNormas = new Map();
+      mapaBancoCompleto = new Map();
+      textoBanco.textContent = `⚠️ ${resultado.erro}`;
+      textoBanco.classList.remove('carregado');
+      mostrarRelatorio(document.getElementById('relatorioBanco'), null);
+      document.dispatchEvent(new CustomEvent('banco-carregado'));
+      return;
+    }
+    const { cabecalho, linhas, idxIdentificador, relatorio } = resultado;
 
     mapaNormas = new Map();
     mapaBancoCompleto = new Map();
 
-    // Índices das colunas do banco de dados
-    const idxSeq = acharColuna(cabecalho, 'SEQPRODUTO');
+    // Índice da coluna identificadora reconhecida no cabeçalho (SEQPRODUTO ou CODIGO)
+    const idxSeq = idxIdentificador;
     const idxNorma = acharColuna(cabecalho, 'NORMA');
     // Índices usados pela busca do módulo "Solicitações de alteração de norma"
     const idxDescCompleta = acharColuna(cabecalho, 'DESCCOMPLETA');
@@ -121,17 +133,17 @@ document.getElementById('inputArquivo').addEventListener('change', (evento) => {
     // para que uma busca em andamento seja refeita, se houver valor na caixa
     document.dispatchEvent(new CustomEvent('banco-carregado'));
 
-    textoBanco.textContent = idxSeq >= 0
-      ? `Banco carregado: ${arquivo.name} (${mapaNormas.size} registro(s) com SEQPRODUTO)`
-      : `Aviso: coluna "SEQPRODUTO" não encontrada em ${arquivo.name}`;
-    textoBanco.classList.toggle('carregado', idxSeq >= 0);
+    textoBanco.textContent = `Banco carregado: ${arquivo.name} (${mapaNormas.size} registro(s) com ${relatorio.colunaIdentificadora})`;
+    textoBanco.classList.add('carregado');
+    mostrarRelatorio(document.getElementById('relatorioBanco'), relatorio);
     executarVerificacao();
   };
   leitor.onerror = () => {
     textoBanco.textContent = 'Erro ao ler o arquivo. Tente novamente.';
     textoBanco.classList.remove('carregado');
+    mostrarRelatorio(document.getElementById('relatorioBanco'), null);
   };
-  leitor.readAsText(arquivo, 'UTF-8');
+  leitor.readAsArrayBuffer(arquivo);
 });
 
 // ===== Campo 2: produtos sem norma =====
@@ -146,10 +158,21 @@ document.getElementById('inputProdutos').addEventListener('change', (evento) => 
 
   const leitor = new FileReader();
   leitor.onload = (ev) => {
-    const { cabecalho, linhas } = parseTabela(ev.target.result);
+    // Importação robusta: detecção de codificação, delimitador e cabeçalho
+    // (SEQPRODUTO ou CODIGO) feita pelo módulo importacao.js
+    const resultado = window.Importacao.parseArquivo(new Uint8Array(ev.target.result), arquivo.name);
+    if (!resultado.ok) {
+      produtosArquivo = [];
+      textoProdutos.textContent = `⚠️ ${resultado.erro}`;
+      textoProdutos.classList.remove('carregado');
+      mostrarRelatorio(document.getElementById('relatorioProdutos'), null);
+      executarVerificacao();
+      return;
+    }
+    const { cabecalho, linhas, idxIdentificador, relatorio } = resultado;
 
-    // Índices das colunas do arquivo de pesquisa
-    const idxSeq = acharColuna(cabecalho, 'SEQPRODUTO');
+    // Índice da coluna identificadora reconhecida no cabeçalho (SEQPRODUTO ou CODIGO)
+    const idxSeq = idxIdentificador;
     // Coluna da descrição da tabela: procura "DESCRICAO_1" exata; se não existir, cai no que contiver "DESC"
     const idxDesc = acharColunaExata(cabecalho, 'DESCRICAO_1');
     const idxDescFallback = idxDesc >= 0 ? idxDesc : acharColuna(cabecalho, 'DESC');
@@ -170,42 +193,47 @@ document.getElementById('inputProdutos').addEventListener('change', (evento) => 
       })
       .filter((registro) => registro.codigo);
 
-    textoProdutos.textContent = idxSeq >= 0
-      ? `Arquivo carregado: ${arquivo.name} (${produtosArquivo.length} produto(s))`
-      : `Aviso: coluna "SEQPRODUTO" não encontrada em ${arquivo.name}`;
-    textoProdutos.classList.toggle('carregado', idxSeq >= 0);
+    textoProdutos.textContent = `Arquivo carregado: ${arquivo.name} (${produtosArquivo.length} produto(s) — identificador: ${relatorio.colunaIdentificadora})`;
+    textoProdutos.classList.add('carregado');
+    mostrarRelatorio(document.getElementById('relatorioProdutos'), relatorio);
     executarVerificacao();
   };
   leitor.onerror = () => {
     textoProdutos.textContent = 'Erro ao ler o arquivo. Tente novamente.';
     textoProdutos.classList.remove('carregado');
+    mostrarRelatorio(document.getElementById('relatorioProdutos'), null);
   };
-  leitor.readAsText(arquivo, 'UTF-8');
+  leitor.readAsArrayBuffer(arquivo);
 });
 
 // ===== Utilitários =====
 
-// Divide o conteúdo do .txt em linhas e identifica o cabeçalho (se houver)
-// Retorna: { cabecalho: [nomes das colunas] | null, linhas: [[campos], ...] }
-function parseTabela(conteudo) {
-  const linhas = conteudo
-    .split(/\r?\n/)
-    .map((linha) => linha.trim())
-    .filter((linha) => linha.length > 0)
-    .map((linha) => linha.split(/[;,\t|]/).map((campo) => campo.trim()));
-
-  // A primeira linha é cabeçalho se contiver "SEQPRODUTO" ou "DESCRICAO_1"
-  const primeira = linhas[0] || [];
-  const temCabecalho = primeira.some((coluna) => {
-    const nome = coluna.toUpperCase();
-    return nome === 'SEQPRODUTO' || nome === 'DESCRICAO_1';
-  });
-
-  if (temCabecalho) {
-    return { cabecalho: primeira, linhas: linhas.slice(1) };
+// Exibe o relatório de importação gerado por Importacao.parseArquivo.
+// Usa textContent (nunca innerHTML) — conteúdo do arquivo é dado não confiável.
+function mostrarRelatorio(alvo, relatorio) {
+  if (!alvo) return;
+  if (!relatorio) {
+    alvo.textContent = '';
+    return;
   }
-  // Sem cabeçalho: assume que a primeira coluna é o SEQPRODUTO
-  return { cabecalho: null, linhas };
+  const linhas = [
+    `📄 ${relatorio.arquivo}`,
+    `Codificação: ${relatorio.codificacao}`,
+    `Delimitador: ${relatorio.delimitador}`,
+    `Linhas lidas: ${relatorio.linhasLidas}`,
+    `Registros válidos: ${relatorio.registrosValidos}`,
+    `Rejeitados: ${relatorio.registrosRejeitados}`,
+    `Códigos duplicados: ${relatorio.codigosDuplicados}`,
+    `Coluna identificadora: ${relatorio.colunaIdentificadora}`,
+  ];
+  if (relatorio.linhasCamposDivergentes > 0) {
+    linhas.push(`Linhas com nº de campos divergente do cabeçalho: ${relatorio.linhasCamposDivergentes}`);
+  }
+  if (relatorio.rejeicoes.length > 0) {
+    const exemplos = relatorio.rejeicoes.slice(0, 5).map((r) => `linha ${r.linha} (${r.motivo})`).join(', ');
+    linhas.push(`Motivos de rejeição: ${exemplos}${relatorio.registrosRejeitados > 5 ? '…' : ''}`);
+  }
+  alvo.textContent = linhas.join('\n');
 }
 
 // Acha o índice da coluna cujo nome contém o texto procurado (ex: "SEQPRODUTO", "NORMA", "DESC")
