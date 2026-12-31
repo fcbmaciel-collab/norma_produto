@@ -754,7 +754,11 @@ function abrirMenuFiltroExcel(indice, botao) {
   menuFiltroAberto = indice;
   const nomes = ['COD PRODUTO','DESC PRODUTO','NORMA','ALTURA','LARGURA','PROFUNDIDADE','PESO','DATA FABRICAÇÃO','DATA VALIDADE','DATA RECEBIMENTO'];
   const propriedades = ['codigo','descricao','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
-  const valores = [...new Set(produtosSemNormaAtual.map((p) => String(p[propriedades[indice]] ?? '').trim()))].sort((a,b) => a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'}));
+  const valores = [...new Set(produtosSemNormaAtual.map((p) => {
+    const salvo = mapaNormasSalvas.get(normalizar(String(p.codigo || '').trim()));
+    const camposSalvos = { norma: salvo?.norma, altura: salvo?.altura, largura: salvo?.largura, profundidade: salvo?.profundidade, peso: salvo?.peso, dataFabricacao: salvo?.data_fabricacao, dataValidade: salvo?.data_validade };
+    return String(camposSalvos[propriedades[indice]] || p[propriedades[indice]] || '').trim();
+  }))].sort((a,b) => a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'}));
   const selecionados = filtrosExcelSelecionados.has(indice) ? new Set(filtrosExcelSelecionados.get(indice)) : new Set(valores);
   const th = botao.closest('th');
   const menu = document.createElement('div'); menu.className = 'menu-filtro-excel'; menu.setAttribute('role','dialog'); menu.setAttribute('aria-label',`Filtro ${nomes[indice]}`);
