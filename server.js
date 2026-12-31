@@ -446,6 +446,49 @@ const servidor = http.createServer(async (req, res) => {
       return enviarJSON(res, 200, { ok: true, recebidos: produtos.length });
     }
 
+    // --- API: envio incremental de produtos selecionados para a página do cliente ---
+    // Não substitui a lista já enviada; preserva produtos e normas existentes.
+    if (caminho === '/api/produtos/enviar' && req.method === 'POST') {
+      const sessaoAdmin = exigirAdmin(req, res);
+      if (!sessaoAdmin) return;
+      if (!exigirCSRF(req, res, sessaoAdmin)) return;
+
+      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      if (!Array.isArray(dados.produtos)) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Lista de produtos inválida.' });
+      }
+      const produtos = dados.produtos.slice(0, MAX_REGISTROS);
+      let recebidos = 0;
+      db.exec('BEGIN');
+      try {
+        for (const p of produtos) {
+          const seq = texto(p && p.seqproduto, 100);
+          if (!seq) continue;
+          const descricao = texto(p.descricao, 500);
+          const carga = texto(p.carga, 100);
+          const fornecedor = texto(p.fornecedor, 500);
+          // Evita duplicar o mesmo produto na mesma carga/fornecedor sem
+          // impor UNIQUE na tabela legada nem apagar registros já enviados.
+          const existente = db.prepare(`
+            SELECT id FROM produtos_sem_norma
+            WHERE seqproduto = ? AND COALESCE(carga, '') = ?
+              AND COALESCE(fornecedor, '') = ?
+            LIMIT 1
+          `).get(seq, carga, fornecedor);
+          if (!existente) {
+            stmts.inserirProduto.run(seq, descricao, carga, fornecedor);
+            recebidos += 1;
+          }
+        }
+        db.exec('COMMIT');
+      } catch (erro) {
+        db.exec('ROLLBACK');
+        throw erro;
+      }
+      auditar('produtos_enviados_cliente', ipCliente(req), `${recebidos} novo(s) de ${produtos.length} selecionado(s)`);
+      return enviarJSON(res, 200, { ok: true, recebidos, selecionados: produtos.length });
+    }
+
     // --- API: cargas (para a caixa de seleção do cliente) ---
     if (caminho === '/api/cargas' && req.method === 'GET') {
       const linhas = stmts.cargas.all();
