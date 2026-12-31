@@ -266,3 +266,15 @@ npm test              # testes do módulo de importação (node --test)
 - Filtros entre colunas são combinados por E; valores selecionados dentro de uma coluna são combinados por OU.
 - O botão global Limpar filtros remove filtros de coluna, carga, fornecedor e ordenação.
 - Menus fecham por clique fora ou tecla Escape.
+
+
+## Implementação: coluna SENHA e integridade da seleção (31/12/2026)
+
+- A coluna **SENHA** da tabela principal vem exclusivamente da coluna `SENHA` da Programação de Entregas. A busca é feita pelo nome do cabeçalho, sem depender da posição da coluna.
+- O valor é mantido como texto (`String`), preservando zeros à esquerda. Também é exibido quando o código do produto não é encontrado no CadastroLogistico.
+- A coluna foi inserida após **DESC PRODUTO**. Os índices dos filtros Excel foram deslocados e atualizados para as 11 colunas filtráveis (COD PRODUTO até DATA RECEBIMENTO).
+- A seleção para envio deixou de usar índices numéricos da lista e passou a guardar referências dos próprios objetos de produto em um `Set`. Filtrar e ordenar a tabela não muda a identidade dos itens selecionados.
+- A seleção é limpa quando a verificação é executada novamente ou quando o resultado é invalidado por troca de codificação, evitando que uma seleção antiga seja aplicada a uma nova importação.
+- O payload de envio para o cliente permanece inalterado: a SENHA é exibida e filtrável na tabela principal, mas não é enviada nem persistida na API do cliente, pois esse comportamento não foi solicitado.
+- Testes acrescentados em `tests/cruzamento.test.js`: preservação de zeros à esquerda, SENHA em produto não encontrado e ocorrências repetidas.
+- **Validação pendente:** executar `npm test` no checkout atualizado da branch e fazer teste manual da tabela/filtros/envio. A alteração foi gravada na branch `implementacao-cruzamento-filtros`; não houve merge, alteração da `main` nem deploy.
