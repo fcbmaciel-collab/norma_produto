@@ -879,3 +879,15 @@ body {
   .acoes-filtros-tabela { align-items: flex-start; flex-direction: column; }
 
 }
+
+/* Seleção e envio explícito de produtos para a página do cliente */
+.acoes-envio-produtos { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:12px 0; }
+.selecao-todos { display:flex; align-items:center; gap:8px; color:var(--texto-secundario); font-size:.9rem; }
+.selecao-todos input,.checkbox-envio-produto { width:17px; height:17px; accent-color:var(--primaria); cursor:pointer; }
+.coluna-selecao { min-width:72px; text-align:center !important; }
+.status-produto-concluido { color:var(--sucesso) !important; font-weight:600; }
+.status-produto-enviado { color:var(--atencao) !important; }
+.status-produto-pendente { color:var(--texto-secundario) !important; }
+@media (max-width:640px) {
+  .acoes-envio-produtos { align-items:stretch; flex-direction:column; }
+}
