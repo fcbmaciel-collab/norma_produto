@@ -27,7 +27,7 @@
       if (!encontrado) {
         return {
           codigo: origem.codigo == null ? '' : String(origem.codigo),
-          descricao: 'Item não encontrado', norma: '', altura: '', largura: '', profundidade: '', peso: '',
+          descricao: 'Item não encontrado', senha: String(origem.senha ?? ''), norma: '', altura: '', largura: '', profundidade: '', peso: '',
           carga: origem.carga || '', descricaoFornecedor: origem.descricaoFornecedor || '',
           dataFabricacao: '', dataValidade: '', dataRecebimento: origem.dataRecebimento || '', encontrado: false,
           registroProgramacao: posicao + 1,
@@ -40,7 +40,7 @@
         (String(lastro).trim() === '1' && String(alturaPalete).trim() === '1')
         ? 'Norma' : `${String(lastro).trim()} x ${String(alturaPalete).trim()}`;
       return {
-        codigo: String(d.seqproduto), descricao: d.desccompleta || '', norma,
+        codigo: String(d.seqproduto), descricao: d.desccompleta || '', senha: String(origem.senha ?? ''), norma,
         altura: d.altura || '', largura: d.largura || '', profundidade: d.profund || '', peso: d.pesobruto || '',
         carga: origem.carga || '', descricaoFornecedor: origem.descricaoFornecedor || '',
         dataFabricacao: '', dataValidade: '', dataRecebimento: origem.dataRecebimento || '', encontrado: true,
