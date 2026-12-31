@@ -77,10 +77,8 @@ const chkSelecionarFiltrados = document.getElementById('chkSelecionarFiltrados')
 if (btnEnviarSelecionados) btnEnviarSelecionados.addEventListener('click', enviarProdutosSelecionados);
 if (chkSelecionarFiltrados) chkSelecionarFiltrados.addEventListener('change', () => {
   produtosVisiveisAtual.forEach((produto) => {
-    const indice = produtosSemNormaAtual.indexOf(produto);
-    if (indice < 0) return;
-    if (chkSelecionarFiltrados.checked) produtosSelecionadosEnvio.add(indice);
-    else produtosSelecionadosEnvio.delete(indice);
+    if (chkSelecionarFiltrados.checked) produtosSelecionadosEnvio.add(produto);
+    else produtosSelecionadosEnvio.delete(produto);
   });
   renderizarTabela();
 });
@@ -172,6 +170,7 @@ document.getElementById('selCodProdutos').addEventListener('change', () => {
 
 function invalidarResultadoVerificacao(mensagem) {
   produtosSemNormaAtual = [];
+  produtosSelecionadosEnvio.clear();
   corpoTabela.innerHTML = '';
   resultadoInfo.textContent = mensagem;
   if (selCarga) preencherSelecao(selCarga, []);
@@ -289,6 +288,7 @@ function processarProdutos(bytes, nomeArquivo) {
   const idxDescricaoValido = idxDescricao >= 0 ? idxDescricao : idxDescFallback;
   const idxCarga = acharColuna(cabecalho, 'CARGA');
   const idxDataAgenda = acharColuna(cabecalho, 'DATA DA AGENDA');
+  const idxSenha = acharColunaExata(cabecalho, 'SENHA');
 
   produtosArquivo = linhas
     .map((campos) => {
@@ -299,7 +299,8 @@ function processarProdutos(bytes, nomeArquivo) {
       const descricaoFornecedor = idxDescricaoValido >= 0 ? (campos[idxDescricaoValido] || '').trim() : '';
       const carga = idxCarga >= 0 ? (campos[idxCarga] || '').trim() : '';
       const dataRecebimento = idxDataAgenda >= 0 ? (campos[idxDataAgenda] || '').trim() : '';
-      return { codigo, descricao, descricaoFornecedor, carga, dataRecebimento };
+      const senha = idxSenha >= 0 ? String(campos[idxSenha] ?? '').trim() : '';
+      return { codigo, descricao, descricaoFornecedor, carga, dataRecebimento, senha };
     })
 ;
 
@@ -403,7 +404,7 @@ let produtoSelecionado = null; // { codigo, descricao }
 let linhaSelecionada = null;
 // Normas já salvas no servidor: chave = SEQPRODUTO normalizado -> linha da API
 let mapaNormasSalvas = new Map();
-const produtosSelecionadosEnvio = new Set();
+const produtosSelecionadosEnvio = new Set(); // identidade por objeto, independente de filtro/ordenação
 let produtosVisiveisAtual = [];
 
 // A tabela do admin é apenas informativa: clicar em uma linha NÃO abre a
@@ -591,14 +592,14 @@ function renderizarTabela() {
 
   const cargaSelecionada = selCarga.value;
   const fornecedorSelecionado = selFornecedor.value;
-  const filtrosAtivos = Array.from({ length: 10 }, (_, indice) => filtrosExcelSelecionados.get(indice) || new Set());
+  const filtrosAtivos = Array.from({ length: 11 }, (_, indice) => filtrosExcelSelecionados.get(indice) || new Set());
 
   const filtrados = produtosSemNormaAtual.filter((produto) => {
     const okCarga = !cargaSelecionada || produto.carga === cargaSelecionada;
     const okFornecedor = !fornecedorSelecionado || produto.descricaoFornecedor === fornecedorSelecionado;
     if (!okCarga || !okFornecedor) return false;
     const salvo = mapaNormasSalvas.get(normalizar(String(produto.codigo || '').trim()));
-    const valoresColunas = [produto.codigo, produto.descricao,
+    const valoresColunas = [produto.codigo, produto.descricao, produto.senha,
       salvo?.norma || produto.norma, salvo?.altura || produto.altura,
       salvo?.largura || produto.largura, salvo?.profundidade || produto.profundidade,
       salvo?.peso || produto.peso, salvo?.data_fabricacao || produto.dataFabricacao,
@@ -617,32 +618,30 @@ function renderizarTabela() {
 
   if (ordenacaoFiltroExcel) {
     const { indice, direcao } = ordenacaoFiltroExcel;
-    const propriedadesOrdenacao = ['codigo','descricao','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
+    const propriedadesOrdenacao = ['codigo','descricao','senha','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
     filtrados.sort((a,b) => {
       const va = mapaNormasSalvas.get(normalizar(String(a.codigo || '').trim()));
       const vb = mapaNormasSalvas.get(normalizar(String(b.codigo || '').trim()));
-      const valorA = indice === 2 ? va?.norma || a.norma : indice === 3 ? va?.altura || a.altura : indice === 4 ? va?.largura || a.largura : indice === 5 ? va?.profundidade || a.profundidade : indice === 6 ? va?.peso || a.peso : indice === 7 ? va?.data_fabricacao || a.dataFabricacao : indice === 8 ? va?.data_validade || a.dataValidade : a[propriedadesOrdenacao[indice]];
-      const valorB = indice === 2 ? vb?.norma || b.norma : indice === 3 ? vb?.altura || b.altura : indice === 4 ? vb?.largura || b.largura : indice === 5 ? vb?.profundidade || b.profundidade : indice === 6 ? vb?.peso || b.peso : indice === 7 ? vb?.data_fabricacao || b.dataFabricacao : indice === 8 ? vb?.data_validade || b.dataValidade : b[propriedadesOrdenacao[indice]];
+      const valorA = indice >= 3 ? [va?.norma || a.norma, va?.altura || a.altura, va?.largura || a.largura, va?.profundidade || a.profundidade, va?.peso || a.peso, va?.data_fabricacao || a.dataFabricacao, va?.data_validade || a.dataValidade, a.dataRecebimento][indice - 3] : a[propriedadesOrdenacao[indice]];
+      const valorB = indice >= 3 ? [vb?.norma || b.norma, vb?.altura || b.altura, vb?.largura || b.largura, vb?.profundidade || b.profundidade, vb?.peso || b.peso, vb?.data_fabricacao || b.dataFabricacao, vb?.data_validade || b.dataValidade, b.dataRecebimento][indice - 3] : b[propriedadesOrdenacao[indice]];
       return String(valorA ?? '').localeCompare(String(valorB ?? ''),'pt-BR',{numeric:true,sensitivity:'base'}) * direcao;
     });
   }
 
   produtosVisiveisAtual = filtrados;
   filtrados.forEach((produto) => {
-    const indice = produtosSemNormaAtual.indexOf(produto);
     const salvo = mapaNormasSalvas.get(normalizar(String(produto.codigo || '').trim()));
     const linha = document.createElement('tr');
-    linha.dataset.indice = indice;
 
     const celulaSelecao = document.createElement('td');
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'checkbox-envio-produto';
-    checkbox.checked = produtosSelecionadosEnvio.has(indice);
+    checkbox.checked = produtosSelecionadosEnvio.has(produto);
     checkbox.setAttribute('aria-label', `Selecionar produto ${produto.codigo} para envio`);
     checkbox.addEventListener('change', () => {
-      if (checkbox.checked) produtosSelecionadosEnvio.add(indice);
-      else produtosSelecionadosEnvio.delete(indice);
+      if (checkbox.checked) produtosSelecionadosEnvio.add(produto);
+      else produtosSelecionadosEnvio.delete(produto);
       atualizarControlesSelecao();
     });
     celulaSelecao.appendChild(checkbox);
@@ -653,7 +652,9 @@ function renderizarTabela() {
     const celulaDescricao = document.createElement('td');
     celulaDescricao.textContent = produto.descricao;
     if (!produto.encontrado) celulaDescricao.classList.add('item-nao-encontrado');
-    linha.append(celulaCodigo, celulaDescricao);
+    const celulaSenha = document.createElement('td');
+    celulaSenha.textContent = produto.senha || '';
+    linha.append(celulaCodigo, celulaDescricao, celulaSenha);
 
     const valores = [
       salvo?.norma || produto.norma, salvo?.altura || produto.altura,
@@ -683,14 +684,13 @@ function atualizarControlesSelecao() {
   }
   if (chkSelecionarFiltrados) {
     chkSelecionarFiltrados.checked = produtosVisiveisAtual.length > 0 &&
-      produtosVisiveisAtual.every((produto) => produtosSelecionadosEnvio.has(produtosSemNormaAtual.indexOf(produto)));
+      produtosVisiveisAtual.every((produto) => produtosSelecionadosEnvio.has(produto));
   }
 }
 
 async function enviarProdutosSelecionados() {
   const selecionados = [...produtosSelecionadosEnvio]
-    .map((indice) => produtosSemNormaAtual[indice])
-    .filter((produto) => produto && String(produto.codigo || '').trim());
+    .filter((produto) => produtosSemNormaAtual.includes(produto) && String(produto.codigo || '').trim());
   if (!selecionados.length) {
     statusSinc.textContent = 'Selecione ao menos um produto com código válido.';
     return;
@@ -752,8 +752,8 @@ function abrirMenuFiltroExcel(indice, botao) {
   if (menuFiltroAberto === indice) { fecharMenuFiltroExcel(); return; }
   fecharMenuFiltroExcel();
   menuFiltroAberto = indice;
-  const nomes = ['COD PRODUTO','DESC PRODUTO','NORMA','ALTURA','LARGURA','PROFUNDIDADE','PESO','DATA FABRICAÇÃO','DATA VALIDADE','DATA RECEBIMENTO'];
-  const propriedades = ['codigo','descricao','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
+  const nomes = ['COD PRODUTO','DESC PRODUTO','SENHA','NORMA','ALTURA','LARGURA','PROFUNDIDADE','PESO','DATA FABRICAÇÃO','DATA VALIDADE','DATA RECEBIMENTO'];
+  const propriedades = ['codigo','descricao','senha','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
   const valores = [...new Set(produtosSemNormaAtual.map((p) => {
     const salvo = mapaNormasSalvas.get(normalizar(String(p.codigo || '').trim()));
     const camposSalvos = { norma: salvo?.norma, altura: salvo?.altura, largura: salvo?.largura, profundidade: salvo?.profundidade, peso: salvo?.peso, dataFabricacao: salvo?.data_fabricacao, dataValidade: salvo?.data_validade };
@@ -839,6 +839,7 @@ window.temBancoCarregado = function () {
 // ===== Verificação principal =====
 function executarVerificacao() {
   corpoTabela.innerHTML = '';
+  produtosSelecionadosEnvio.clear();
   if (mapaBancoCompleto.size === 0 || produtosArquivo.length === 0) {
     resultadoInfo.textContent = 'Carregue o CadastroLogistico e a Programação de Entregas para preencher a tabela.';
     produtosSemNormaAtual = [];
