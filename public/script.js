@@ -50,11 +50,14 @@ obterTokenCSRF();
 
 // ===== Estado dos arquivos =====
 let mapaNormas = new Map(); // chave: SEQPRODUTO -> valor: campo NORMA (ou '' se não houver)
-let mapaBancoCompleto = new Map(); // chave: SEQPRODUTO normalizado -> linha completa do banco de dados (CadastroLogistico.txt)
+let mapaBancoCompleto = new Map(); // chave: SEQPRODUTO normalizado -> primeira linha completa do cadastro
+let cadastroParaCruzamento = []; // mantém todas as linhas válidas, inclusive duplicidades para relatório
 let produtosArquivo = [];   // registros do arquivo de pesquisa: { codigo, descricao }
 let produtosSemNormaAtual = []; // lista exibida na tabela (para o clique nas linhas)
 let arquivoBanco = null;
 let arquivoProdutos = null;
+let bytesBanco = null;     // últimos bytes do banco carregado (prévia ao mudar codificação)
+let bytesProdutos = null;  // últimos bytes do arquivo de produtos (prévia ao mudar codificação)
 
 const textoBanco = document.querySelector('#btnArquivo').previousElementSibling;
 const textoProdutos = document.querySelector('#btnProdutos').previousElementSibling;
@@ -63,6 +66,18 @@ const statusSinc = document.getElementById('statusSinc');
 const corpoTabela = document.getElementById('corpoTabela');
 const selCarga = document.getElementById('selCarga');
 const selFornecedor = document.getElementById('selFornecedor');
+const botoesFiltroExcel = Array.from(document.querySelectorAll('.botao-filtro-excel'));
+const filtrosExcelSelecionados = new Map();
+let menuFiltroAberto = null;
+let ordenacaoFiltroExcel = null;
+const statusFiltrosColunas = document.getElementById('statusFiltrosColunas');
+const btnLimparFiltrosColunas = document.getElementById('btnLimparFiltrosColunas');
+
+const btnExecutarVerificacao = document.getElementById('btnExecutarVerificacao');
+if (btnExecutarVerificacao) {
+  btnExecutarVerificacao.addEventListener('click', executarVerificacao);
+  btnExecutarVerificacao.disabled = true;
+}
 
 // ===== Campo 1: banco de dados =====
 document.getElementById('btnArquivo').addEventListener('click', () => {
@@ -76,71 +91,19 @@ document.getElementById('inputArquivo').addEventListener('change', (evento) => {
 
   const leitor = new FileReader();
   leitor.onload = (ev) => {
-    // Importação robusta: detecção de codificação, delimitador e cabeçalho
-    // (SEQPRODUTO ou CODIGO) feita pelo módulo importacao.js
-    const resultado = window.Importacao.parseArquivo(new Uint8Array(ev.target.result), arquivo.name);
-    if (!resultado.ok) {
-      mapaNormas = new Map();
-      mapaBancoCompleto = new Map();
-      textoBanco.textContent = `⚠️ ${resultado.erro}`;
-      textoBanco.classList.remove('carregado');
-      mostrarRelatorio(document.getElementById('relatorioBanco'), null);
-      document.dispatchEvent(new CustomEvent('banco-carregado'));
-      return;
+    bytesBanco = new Uint8Array(ev.target.result);
+    atualizarPrevia(document.getElementById('previaBanco'), bytesBanco, document.getElementById('selCodBanco'));
+    // Processamento extraído para processarBanco(): reexecutado também quando
+    // a codificação é alterada manualmente.
+    if (processarBanco(bytesBanco, arquivo.name)) {
+      executarVerificacao();
     }
-    const { cabecalho, linhas, idxIdentificador, relatorio } = resultado;
-
-    mapaNormas = new Map();
-    mapaBancoCompleto = new Map();
-
-    // Índice da coluna identificadora reconhecida no cabeçalho (SEQPRODUTO ou CODIGO)
-    const idxSeq = idxIdentificador;
-    const idxNorma = acharColuna(cabecalho, 'NORMA');
-    // Índices usados pela busca do módulo "Solicitações de alteração de norma"
-    const idxDescCompleta = acharColuna(cabecalho, 'DESCCOMPLETA');
-    const idxAltura = acharColuna(cabecalho, 'ALTURA');
-    const idxLargura = acharColuna(cabecalho, 'LARGURA');
-    const idxProfundidade = acharColuna(cabecalho, 'PROFUNDIDADE');
-    const idxPeso = acharColuna(cabecalho, 'PESO');
-    const idxFabricacao = acharColuna(cabecalho, 'FABRIC');
-    const idxValidade = acharColuna(cabecalho, 'VALID');
-
-    linhas.forEach((campos) => {
-      // Pega o valor da coluna SEQPRODUTO da linha
-      const seq = idxSeq >= 0 ? (campos[idxSeq] || '').trim() : '';
-      if (seq) {
-        // Guarda SEQPRODUTO -> valor do campo NORMA ('' se a coluna não existir ou estiver vazia)
-        const norma = idxNorma >= 0 ? (campos[idxNorma] || '').trim() : '';
-        mapaNormas.set(normalizar(seq), norma);
-
-        // Guarda a linha completa para a busca por código (módulo de solicitações)
-        const campo = (indice) => (indice >= 0 ? (campos[indice] || '').trim() : '');
-        mapaBancoCompleto.set(normalizar(seq), {
-          seqproduto: seq,
-          desccompleta: campo(idxDescCompleta),
-          norma,
-          altura: campo(idxAltura),
-          largura: campo(idxLargura),
-          profundidade: campo(idxProfundidade),
-          peso: campo(idxPeso),
-          dataFabricacao: campo(idxFabricacao),
-          dataValidade: campo(idxValidade),
-        });
-      }
-    });
-
-    // Avisa o módulo de solicitações que o banco foi (re)carregado,
-    // para que uma busca em andamento seja refeita, se houver valor na caixa
-    document.dispatchEvent(new CustomEvent('banco-carregado'));
-
-    textoBanco.textContent = `Banco carregado: ${arquivo.name} (${mapaNormas.size} registro(s) com ${relatorio.colunaIdentificadora})`;
-    textoBanco.classList.add('carregado');
-    mostrarRelatorio(document.getElementById('relatorioBanco'), relatorio);
-    executarVerificacao();
   };
   leitor.onerror = () => {
     textoBanco.textContent = 'Erro ao ler o arquivo. Tente novamente.';
     textoBanco.classList.remove('carregado');
+    bytesBanco = null;
+    atualizarPrevia(document.getElementById('previaBanco'), null, null);
     mostrarRelatorio(document.getElementById('relatorioBanco'), null);
   };
   leitor.readAsArrayBuffer(arquivo);
@@ -158,55 +121,202 @@ document.getElementById('inputProdutos').addEventListener('change', (evento) => 
 
   const leitor = new FileReader();
   leitor.onload = (ev) => {
-    // Importação robusta: detecção de codificação, delimitador e cabeçalho
-    // (SEQPRODUTO ou CODIGO) feita pelo módulo importacao.js
-    const resultado = window.Importacao.parseArquivo(new Uint8Array(ev.target.result), arquivo.name);
-    if (!resultado.ok) {
-      produtosArquivo = [];
-      textoProdutos.textContent = `⚠️ ${resultado.erro}`;
-      textoProdutos.classList.remove('carregado');
-      mostrarRelatorio(document.getElementById('relatorioProdutos'), null);
-      executarVerificacao();
-      return;
-    }
-    const { cabecalho, linhas, idxIdentificador, relatorio } = resultado;
-
-    // Índice da coluna identificadora reconhecida no cabeçalho (SEQPRODUTO ou CODIGO)
-    const idxSeq = idxIdentificador;
-    // Coluna da descrição da tabela: procura "DESCRICAO_1" exata; se não existir, cai no que contiver "DESC"
-    const idxDesc = acharColunaExata(cabecalho, 'DESCRICAO_1');
-    const idxDescFallback = idxDesc >= 0 ? idxDesc : acharColuna(cabecalho, 'DESC');
-    // Coluna usada na caixa "Fornecedor": procura a coluna "DESCRICAO" exata (não confunde com "DESCRICAO_1")
-    const idxDescricao = acharColunaExata(cabecalho, 'DESCRICAO');
-    const idxDescricaoValido = idxDescricao >= 0 ? idxDescricao : idxDescFallback;
-    const idxCarga = acharColuna(cabecalho, 'CARGA');
-
-    produtosArquivo = linhas
-      .map((campos) => {
-        const codigo = idxSeq >= 0 ? (campos[idxSeq] || '').trim() : '';
-        // Coluna "DESCRICAO_1": alimenta a tabela de produtos sem norma
-        const descricao = idxDescFallback >= 0 ? (campos[idxDescFallback] || '').trim() : '';
-        // Coluna "DESCRICAO": alimenta a caixa de seleção "Fornecedor"
-        const descricaoFornecedor = idxDescricaoValido >= 0 ? (campos[idxDescricaoValido] || '').trim() : '';
-        const carga = idxCarga >= 0 ? (campos[idxCarga] || '').trim() : '';
-        return { codigo, descricao, descricaoFornecedor, carga };
-      })
-      .filter((registro) => registro.codigo);
-
-    textoProdutos.textContent = `Arquivo carregado: ${arquivo.name} (${produtosArquivo.length} produto(s) — identificador: ${relatorio.colunaIdentificadora})`;
-    textoProdutos.classList.add('carregado');
-    mostrarRelatorio(document.getElementById('relatorioProdutos'), relatorio);
+    bytesProdutos = new Uint8Array(ev.target.result);
+    atualizarPrevia(document.getElementById('previaProdutos'), bytesProdutos, document.getElementById('selCodProdutos'));
+    // Processamento extraído para processarProdutos(): reexecutado também
+    // quando a codificação é alterada manualmente.
+    processarProdutos(bytesProdutos, arquivo.name);
     executarVerificacao();
   };
   leitor.onerror = () => {
     textoProdutos.textContent = 'Erro ao ler o arquivo. Tente novamente.';
     textoProdutos.classList.remove('carregado');
+    bytesProdutos = null;
+    atualizarPrevia(document.getElementById('previaProdutos'), null, null);
     mostrarRelatorio(document.getElementById('relatorioProdutos'), null);
   };
   leitor.readAsArrayBuffer(arquivo);
 });
 
+// Quando o usuário muda a codificação manualmente: refaz a prévia E
+// reprocessa os bytes em memória com a nova codificação — dados em memória,
+// relatório e status do arquivo ficam sempre coerentes com a codificação
+// selecionada. A verificação de produtos NÃO é reexecutada automaticamente
+// (o fluxo normal de verificação é mantido).
+document.getElementById('selCodBanco').addEventListener('change', () => {
+  atualizarPrevia(document.getElementById('previaBanco'), bytesBanco, document.getElementById('selCodBanco'));
+  if (bytesBanco) {
+    processarBanco(bytesBanco, arquivoBanco ? arquivoBanco.name : '(arquivo)');
+    invalidarResultadoVerificacao('A codificação do banco foi alterada. Execute novamente a verificação para atualizar os resultados.');
+  }
+});
+document.getElementById('selCodProdutos').addEventListener('change', () => {
+  atualizarPrevia(document.getElementById('previaProdutos'), bytesProdutos, document.getElementById('selCodProdutos'));
+  if (bytesProdutos) {
+    processarProdutos(bytesProdutos, arquivoProdutos ? arquivoProdutos.name : '(arquivo)');
+    invalidarResultadoVerificacao('A codificação do arquivo de produtos foi alterada. Execute novamente a verificação para atualizar os resultados.');
+  }
+});
+
+function invalidarResultadoVerificacao(mensagem) {
+  produtosSemNormaAtual = [];
+  corpoTabela.innerHTML = '';
+  resultadoInfo.textContent = mensagem;
+  if (selCarga) preencherSelecao(selCarga, []);
+  if (selFornecedor) preencherSelecao(selFornecedor, []);
+  if (statusSinc) statusSinc.textContent = '';
+  const botao = document.getElementById('btnExecutarVerificacao');
+  if (botao) botao.disabled = mapaNormas.size === 0 || produtosArquivo.length === 0;
+}
+
+// Processa os bytes do banco (CadastroLogistico.txt) com a codificação
+// selecionada em selCodBanco: reconstrói os mapas usados pela verificação e
+// pelo módulo de solicitações, atualiza o relatório e o status visual.
+// NÃO executa a verificação de produtos. Retorna true quando a importação
+// é bem-sucedida.
+function processarBanco(bytes, nomeArquivo) {
+  const codificacao = document.getElementById('selCodBanco').value;
+  const resultado = window.Importacao.parseArquivo(bytes, nomeArquivo, { codificacao, preservarDuplicados: true });
+  if (!resultado.ok) {
+    mapaNormas = new Map();
+    mapaBancoCompleto = new Map();
+    cadastroParaCruzamento = [];
+    textoBanco.textContent = `⚠️ ${resultado.erro}`;
+    textoBanco.classList.remove('carregado');
+    mostrarRelatorio(document.getElementById('relatorioBanco'), null);
+    if (btnExecutarVerificacao) btnExecutarVerificacao.disabled = true;
+    document.dispatchEvent(new CustomEvent('banco-carregado'));
+    return false;
+  }
+  const { cabecalho, linhas, idxIdentificador, relatorio } = resultado;
+
+  // Índice da coluna identificadora reconhecida no cabeçalho (SEQPRODUTO ou CODIGO)
+  const idxSeq = idxIdentificador;
+  const idxNorma = acharColuna(cabecalho, 'NORMA');
+  // Índices usados pela busca do módulo "Solicitações de alteração de norma"
+  const idxDescCompleta = acharColunaExata(cabecalho, 'DESCCOMPLETA');
+  const idxAltura = acharColunaExata(cabecalho, 'ALTURA');
+  const idxLargura = acharColunaExata(cabecalho, 'LARGURA');
+  const idxProfundidade = acharColunaExata(cabecalho, 'PROFUND');
+  const idxPeso = acharColunaExata(cabecalho, 'PESOBRUTO');
+  const idxPaleteLastro = acharColunaExata(cabecalho, 'PALETELASTRO');
+  const idxPaleteAltura = acharColunaExata(cabecalho, 'PALETEALTURA');
+  const idxFabricacao = acharColuna(cabecalho, 'FABRIC');
+  const idxValidade = acharColuna(cabecalho, 'VALID');
+
+  mapaNormas = new Map();
+  mapaBancoCompleto = new Map();
+  cadastroParaCruzamento = [];
+  linhas.forEach((campos) => {
+    // Pega o valor da coluna SEQPRODUTO da linha
+    const seq = idxSeq >= 0 ? (campos[idxSeq] || '').trim() : '';
+    if (seq) {
+      const campo = (indice) => (indice >= 0 ? (campos[indice] || '').trim() : '');
+      cadastroParaCruzamento.push({
+        seqproduto: seq, desccompleta: campo(idxDescCompleta), paletelastro: campo(idxPaleteLastro),
+        paletealtura: campo(idxPaleteAltura), altura: campo(idxAltura), largura: campo(idxLargura),
+        profund: campo(idxProfundidade), pesobruto: campo(idxPeso),
+      });
+      // Guarda SEQPRODUTO -> valor do campo NORMA ('' se a coluna não existir ou estiver vazia)
+      const norma = idxNorma >= 0 ? (campos[idxNorma] || '').trim() : '';
+      if (!mapaNormas.has(normalizar(seq))) mapaNormas.set(normalizar(seq), norma);
+
+      // Guarda a linha completa para a busca por código (módulo de solicitações)
+      if (!mapaBancoCompleto.has(normalizar(seq))) mapaBancoCompleto.set(normalizar(seq), {
+        seqproduto: seq,
+        desccompleta: campo(idxDescCompleta),
+        norma,
+        altura: campo(idxAltura),
+        largura: campo(idxLargura),
+        profundidade: campo(idxProfundidade),
+        peso: campo(idxPeso),
+        paletelastro: campo(idxPaleteLastro),
+        paletealtura: campo(idxPaleteAltura),
+        pesobruto: campo(idxPeso),
+        dataFabricacao: campo(idxFabricacao),
+        dataValidade: campo(idxValidade),
+      });
+    }
+  });
+
+  // Avisa o módulo de solicitações que o banco foi (re)carregado,
+  // para que uma busca em andamento seja refeita, se houver valor na caixa
+  document.dispatchEvent(new CustomEvent('banco-carregado'));
+
+  textoBanco.textContent = `Banco carregado: ${nomeArquivo} (${mapaNormas.size} registro(s) com ${relatorio.colunaIdentificadora})`;
+  textoBanco.classList.add('carregado');
+  if (btnExecutarVerificacao) btnExecutarVerificacao.disabled = mapaNormas.size === 0 || produtosArquivo.length === 0;
+  mostrarRelatorio(document.getElementById('relatorioBanco'), relatorio);
+  return true;
+}
+
+// Processa os bytes do arquivo de produtos com a codificação selecionada em
+// selCodProdutos: reconstrói produtosArquivo (usado pela verificação),
+// atualiza o relatório e o status visual. Retorna true quando a importação é
+// bem-sucedida.
+function processarProdutos(bytes, nomeArquivo) {
+  const codificacao = document.getElementById('selCodProdutos').value;
+  const resultado = window.Importacao.parseArquivo(bytes, nomeArquivo, { codificacao, preservarDuplicados: true, permitirIdentificadorVazio: true });
+  if (!resultado.ok) {
+    produtosArquivo = [];
+    textoProdutos.textContent = `⚠️ ${resultado.erro}`;
+    textoProdutos.classList.remove('carregado');
+    mostrarRelatorio(document.getElementById('relatorioProdutos'), null);
+    if (btnExecutarVerificacao) btnExecutarVerificacao.disabled = true;
+    return false;
+  }
+  const { cabecalho, linhas, idxIdentificador, relatorio } = resultado;
+
+  // Índice da coluna identificadora reconhecida no cabeçalho (SEQPRODUTO ou CODIGO)
+  const idxSeq = idxIdentificador;
+  // Coluna da descrição da tabela: procura "DESCRICAO_1" exata; se não existir, cai no que contiver "DESC"
+  const idxDesc = acharColunaExata(cabecalho, 'DESCRICAO_1');
+  const idxDescFallback = idxDesc >= 0 ? idxDesc : acharColuna(cabecalho, 'DESC');
+  // Coluna usada na caixa "Fornecedor": procura a coluna "DESCRICAO" exata (não confunde com "DESCRICAO_1")
+  const idxDescricao = acharColunaExata(cabecalho, 'DESCRICAO');
+  const idxDescricaoValido = idxDescricao >= 0 ? idxDescricao : idxDescFallback;
+  const idxCarga = acharColuna(cabecalho, 'CARGA');
+  const idxDataAgenda = acharColuna(cabecalho, 'DATA DA AGENDA');
+
+  produtosArquivo = linhas
+    .map((campos) => {
+      const codigo = idxSeq >= 0 ? (campos[idxSeq] || '').trim() : '';
+      // Coluna "DESCRICAO_1": alimenta a tabela de produtos sem norma
+      const descricao = idxDescFallback >= 0 ? (campos[idxDescFallback] || '').trim() : '';
+      // Coluna "DESCRICAO": alimenta a caixa de seleção "Fornecedor"
+      const descricaoFornecedor = idxDescricaoValido >= 0 ? (campos[idxDescricaoValido] || '').trim() : '';
+      const carga = idxCarga >= 0 ? (campos[idxCarga] || '').trim() : '';
+      const dataRecebimento = idxDataAgenda >= 0 ? (campos[idxDataAgenda] || '').trim() : '';
+      return { codigo, descricao, descricaoFornecedor, carga, dataRecebimento };
+    })
+;
+
+  textoProdutos.textContent = `Arquivo carregado: ${nomeArquivo} (${produtosArquivo.length} produto(s) — identificador: ${relatorio.colunaIdentificadora})`;
+  textoProdutos.classList.add('carregado');
+  if (btnExecutarVerificacao) btnExecutarVerificacao.disabled = mapaNormas.size === 0 || produtosArquivo.length === 0;
+  mostrarRelatorio(document.getElementById('relatorioProdutos'), relatorio);
+  return true;
+}
+
 // ===== Utilitários =====
+
+// Prévia controlada da importação: codificação, delimitador e uma amostra
+// curta do conteúdo decodificado (conferência visual de acentos). Usa
+// textContent (nunca innerHTML) — conteúdo do arquivo é dado não confiável.
+// É refeita quando o usuário muda a codificação manualmente.
+function atualizarPrevia(elPrevia, bytes, selCodificacao) {
+  if (!elPrevia) return;
+  elPrevia.textContent = '';
+  if (!bytes || !selCodificacao) return;
+  try {
+    const { texto, codificacao } = window.Importacao.decodificar(bytes, selCodificacao.value);
+    const delimitador = window.Importacao.nomeDelimitador(window.Importacao.detectarDelimitador(texto));
+    const amostra = window.Importacao.previaAmostra(texto, 160);
+    elPrevia.textContent = `Prévia — Codificação: ${codificacao} | Delimitador: ${delimitador}\nAmostra: ${amostra}`;
+  } catch (erro) {
+    elPrevia.textContent = `⚠️ Prévia indisponível: ${erro.message || erro}`;
+  }
+}
 
 // Exibe o relatório de importação gerado por Importacao.parseArquivo.
 // Usa textContent (nunca innerHTML) — conteúdo do arquivo é dado não confiável.
@@ -220,18 +330,28 @@ function mostrarRelatorio(alvo, relatorio) {
     `📄 ${relatorio.arquivo}`,
     `Codificação: ${relatorio.codificacao}`,
     `Delimitador: ${relatorio.delimitador}`,
-    `Linhas lidas: ${relatorio.linhasLidas}`,
+    `Registros lidos: ${relatorio.linhasLidas}`,
     `Registros válidos: ${relatorio.registrosValidos}`,
     `Rejeitados: ${relatorio.registrosRejeitados}`,
     `Códigos duplicados: ${relatorio.codigosDuplicados}`,
     `Coluna identificadora: ${relatorio.colunaIdentificadora}`,
+    ...(relatorio.linhaCabecalho ? [`Cabeçalho localizado na linha ${relatorio.linhaCabecalho}`] : []),
   ];
   if (relatorio.linhasCamposDivergentes > 0) {
-    linhas.push(`Linhas com nº de campos divergente do cabeçalho: ${relatorio.linhasCamposDivergentes}`);
+    linhas.push(`Registros com nº de campos divergente do cabeçalho: ${relatorio.linhasCamposDivergentes}`);
   }
   if (relatorio.rejeicoes.length > 0) {
-    const exemplos = relatorio.rejeicoes.slice(0, 5).map((r) => `linha ${r.linha} (${r.motivo})`).join(', ');
+    const exemplos = relatorio.rejeicoes.slice(0, 5).map((r) => `registro ${r.registro} (${r.motivo})`).join(', ');
     linhas.push(`Motivos de rejeição: ${exemplos}${relatorio.registrosRejeitados > 5 ? '…' : ''}`);
+  }
+  if (relatorio.registrosMalformadosAspas > 0) {
+    const exemplos = relatorio.exemplosMalformadosAspas.slice(0, 5).map((m) => `registro ${m.registro} (${m.motivo})`).join(', ');
+    linhas.push(`Registros REJEITADOS por aspas malformadas (descartados): ${relatorio.registrosMalformadosAspas} — ${exemplos}${relatorio.registrosMalformadosAspas > 5 ? '…' : ''}`);
+  }
+  if (relatorio.codigosDuplicados > 0) {
+    const lista = relatorio.codigosDuplicadosLista || [];
+    const codigos = lista.slice(0, 10).map((d) => d.codigo).join(', ');
+    linhas.push(`Códigos duplicados (1º registro preservado): ${codigos}${relatorio.codigosDuplicados > 10 ? '…' : ''}`);
   }
   alvo.textContent = linhas.join('\n');
 }
@@ -455,16 +575,30 @@ function renderizarTabela() {
   const cargaSelecionada = selCarga.value;
   const fornecedorSelecionado = selFornecedor.value;
 
+  const filtrosAtivos = Array.from({ length: 10 }, (_, indice) => filtrosExcelSelecionados.get(indice) || new Set());
   const filtrados = produtosSemNormaAtual.filter((produto) => {
     const okCarga = !cargaSelecionada || produto.carga === cargaSelecionada;
     const okFornecedor = !fornecedorSelecionado || produto.descricaoFornecedor === fornecedorSelecionado;
-    return okCarga && okFornecedor;
+    if (!okCarga || !okFornecedor) return false;
+    const valoresColunas = [produto.codigo, produto.descricao, produto.norma, produto.altura, produto.largura, produto.profundidade, produto.peso, produto.dataFabricacao, produto.dataValidade, produto.dataRecebimento];
+    // Dentro da mesma coluna, basta corresponder a um dos critérios (OU).
+    // Entre colunas diferentes, todos os filtros precisam corresponder (E).
+    return filtrosAtivos.every((criterios, indice) => !filtrosExcelSelecionados.has(indice) || criterios.has(String(valoresColunas[indice] ?? '').trim()));
   });
 
-  const temFiltro = cargaSelecionada || fornecedorSelecionado;
+  const quantidadeFiltrosColunas = filtrosAtivos.reduce((total, criterios) => total + criterios.size, 0);
+  const temFiltro = cargaSelecionada || fornecedorSelecionado || quantidadeFiltrosColunas > 0;
+  if (statusFiltrosColunas) statusFiltrosColunas.textContent = quantidadeFiltrosColunas ? `${quantidadeFiltrosColunas} valor(es) selecionado(s) em filtros ativos.` : 'Abra a seta de cada coluna para pesquisar, selecionar vários valores e ordenar.';
+  botoesFiltroExcel.forEach((botao) => { const ativo = (filtrosExcelSelecionados.get(Number(botao.dataset.coluna))?.size || 0) > 0; botao.classList.toggle('ativo', ativo); botao.setAttribute('aria-expanded', String(menuFiltroAberto === Number(botao.dataset.coluna))); });
   resultadoInfo.textContent = temFiltro
-    ? `🔍 ${filtrados.length} produto(s) sem norma${cargaSelecionada ? ` da carga ${cargaSelecionada}` : ''}${fornecedorSelecionado ? ` do fornecedor ${fornecedorSelecionado}` : ''}:`
-    : `🔍 ${filtrados.length} produto(s) sem norma encontrado(s) em ${arquivoBanco.name}:`;
+    ? `🔍 ${filtrados.length} produto(s) exibido(s)${cargaSelecionada ? ` da carga ${cargaSelecionada}` : ''}${fornecedorSelecionado ? ` do fornecedor ${fornecedorSelecionado}` : ''}.`
+    : `🔎 ${filtrados.length} produto(s) exibido(s) da Programação de Entregas.`;
+
+  if (ordenacaoFiltroExcel) {
+    const { indice, direcao } = ordenacaoFiltroExcel;
+    const propriedadesOrdenacao = ['codigo','descricao','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
+    filtrados.sort((a,b) => String(a[propriedadesOrdenacao[indice]] ?? '').localeCompare(String(b[propriedadesOrdenacao[indice]] ?? ''),'pt-BR',{numeric:true,sensitivity:'base'}) * direcao);
+  }
 
   filtrados.forEach((produto) => {
     const linha = document.createElement('tr');
@@ -480,18 +614,8 @@ function renderizarTabela() {
     linha.appendChild(celulaDescricao);
 
     // Colunas de norma: carregadas com as informações salvas pelo cliente
-    const salvas = mapaNormasSalvas.get(normalizar(String(produto.codigo)));
-    const valores = salvas
-      ? [
-          salvas.norma || '',
-          salvas.altura || '',
-          salvas.largura || '',
-          salvas.profundidade || '',
-          salvas.peso || '',
-          salvas.data_fabricacao || '',
-          salvas.data_validade || '',
-        ]
-      : ['', '', '', '', '', '', ''];
+    if (!produto.encontrado) celulaDescricao.classList.add('item-nao-encontrado');
+    const valores = [produto.norma, produto.altura, produto.largura, produto.profundidade, produto.peso, produto.dataFabricacao, produto.dataValidade, produto.dataRecebimento];
 
     valores.forEach((valor) => {
       const celula = document.createElement('td');
@@ -521,9 +645,68 @@ async function atualizarNormasSalvas() {
   }
 }
 
+// Menus de filtro no estilo Excel: pesquisa, seleção múltipla e ordenação.
+function fecharMenuFiltroExcel() {
+  document.querySelectorAll('.menu-filtro-excel').forEach((menu) => menu.remove());
+  menuFiltroAberto = null;
+  botoesFiltroExcel.forEach((botao) => botao.setAttribute('aria-expanded', 'false'));
+}
+
+function abrirMenuFiltroExcel(indice, botao) {
+  if (menuFiltroAberto === indice) { fecharMenuFiltroExcel(); return; }
+  fecharMenuFiltroExcel();
+  menuFiltroAberto = indice;
+  const nomes = ['COD PRODUTO','DESC PRODUTO','NORMA','ALTURA','LARGURA','PROFUNDIDADE','PESO','DATA FABRICAÇÃO','DATA VALIDADE','DATA RECEBIMENTO'];
+  const propriedades = ['codigo','descricao','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
+  const valores = [...new Set(produtosSemNormaAtual.map((p) => String(p[propriedades[indice]] ?? '').trim()))].sort((a,b) => a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'}));
+  const selecionados = filtrosExcelSelecionados.has(indice) ? new Set(filtrosExcelSelecionados.get(indice)) : new Set(valores);
+  const th = botao.closest('th');
+  const menu = document.createElement('div'); menu.className = 'menu-filtro-excel'; menu.setAttribute('role','dialog'); menu.setAttribute('aria-label',`Filtro ${nomes[indice]}`);
+  const busca = document.createElement('input'); busca.type='search'; busca.className='busca-filtro-excel'; busca.placeholder='Pesquisar valores...'; busca.setAttribute('aria-label','Pesquisar valores'); menu.appendChild(busca);
+  const acoesTopo = document.createElement('div'); acoesTopo.className='acoes-menu-filtro';
+  const todos = document.createElement('button'); todos.type='button'; todos.textContent='Selecionar todos';
+  const nenhum = document.createElement('button'); nenhum.type='button'; nenhum.textContent='Limpar seleção';
+  acoesTopo.append(todos,nenhum); menu.appendChild(acoesTopo);
+  const lista = document.createElement('div'); lista.className='lista-valores-filtro';
+  function desenharLista() {
+    lista.innerHTML='';
+    const termo=busca.value.trim().toLocaleLowerCase('pt-BR');
+    valores.filter(v => v.toLocaleLowerCase('pt-BR').includes(termo)).forEach((valor) => {
+      const label=document.createElement('label'); label.className='opcao-filtro-excel';
+      const check=document.createElement('input'); check.type='checkbox'; check.checked=selecionados.has(valor);
+      check.addEventListener('change',()=>{ if(check.checked) selecionados.add(valor); else selecionados.delete(valor); });
+      const texto=document.createElement('span'); texto.textContent=valor || '(Vazios)'; label.append(check,texto); lista.appendChild(label);
+    });
+    if (!lista.children.length) { const vazio=document.createElement('p'); vazio.className='sem-valores-filtro'; vazio.textContent='Nenhum valor encontrado.'; lista.appendChild(vazio); }
+  }
+  busca.addEventListener('input',desenharLista); todos.addEventListener('click',()=>{ valores.forEach(v=>selecionados.add(v)); desenharLista(); }); nenhum.addEventListener('click',()=>{ selecionados.clear(); desenharLista(); });
+  menu.appendChild(lista);
+  const ordenacao=document.createElement('div'); ordenacao.className='acoes-ordenacao-filtro';
+  [['↑','Ordenar crescente',1],['↓','Ordenar decrescente',-1]].forEach(([simbolo,rotulo,direcao])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=`${simbolo} ${rotulo}`; b.addEventListener('click',()=>{ ordenacaoFiltroExcel={indice,direcao}; fecharMenuFiltroExcel(); renderizarTabela(); }); ordenacao.appendChild(b); });
+  menu.appendChild(ordenacao);
+  const rodape=document.createElement('div'); rodape.className='rodape-menu-filtro';
+  const cancelar=document.createElement('button'); cancelar.type='button'; cancelar.textContent='Cancelar'; cancelar.addEventListener('click',fecharMenuFiltroExcel);
+  const aplicar=document.createElement('button'); aplicar.type='button'; aplicar.className='aplicar-filtro-excel'; aplicar.textContent='Aplicar'; aplicar.addEventListener('click',()=>{ if(selecionados.size===valores.length) filtrosExcelSelecionados.delete(indice); else filtrosExcelSelecionados.set(indice,new Set(selecionados)); fecharMenuFiltroExcel(); renderizarTabela(); });
+  rodape.append(cancelar,aplicar); menu.appendChild(rodape); th.appendChild(menu); botao.setAttribute('aria-expanded','true'); desenharLista(); busca.focus();
+}
+
+botoesFiltroExcel.forEach((botao)=>botao.addEventListener('click',()=>abrirMenuFiltroExcel(Number(botao.dataset.coluna),botao)));
+document.addEventListener('click',(evento)=>{ if(menuFiltroAberto!==null && !evento.target.closest('.menu-filtro-excel') && !evento.target.closest('.botao-filtro-excel')) fecharMenuFiltroExcel(); });
+document.addEventListener('keydown',(evento)=>{ if(evento.key==='Escape') fecharMenuFiltroExcel(); });
+
 // Ao mudar as caixas de seleção, a tabela é recarregada com o filtro
 selCarga.addEventListener('change', renderizarTabela);
 selFornecedor.addEventListener('change', renderizarTabela);
+if (btnLimparFiltrosColunas) {
+  btnLimparFiltrosColunas.addEventListener('click', () => {
+    filtrosExcelSelecionados.clear();
+    ordenacaoFiltroExcel = null;
+    fecharMenuFiltroExcel();
+    selCarga.value = '';
+    selFornecedor.value = '';
+    renderizarTabela();
+  });
+}
 
 // Atualização ao vivo das normas salvas pelo cliente (a cada 15 s),
 // assim a tabela do admin reflete o que foi cadastrado na página do cliente
@@ -556,38 +739,19 @@ window.temBancoCarregado = function () {
 // ===== Verificação principal =====
 function executarVerificacao() {
   corpoTabela.innerHTML = '';
-
-  if (mapaNormas.size === 0 || produtosArquivo.length === 0) {
-    resultadoInfo.textContent =
-      'Carregue o banco de dados e o arquivo de produtos para iniciar a verificação.';
+  if (mapaBancoCompleto.size === 0 || produtosArquivo.length === 0) {
+    resultadoInfo.textContent = 'Carregue o CadastroLogistico e a Programação de Entregas para preencher a tabela.';
+    produtosSemNormaAtual = [];
     return;
   }
 
-  // Regra: produto entra na tabela se:
-  //   1) o SEQPRODUTO NÃO existe no banco de dados, ou
-  //   2) o SEQPRODUTO existe mas o campo NORMA da linha está vazio
-  const semNorma = produtosArquivo.filter((produto) => {
-    const chave = normalizar(produto.codigo);
-    const norma = mapaNormas.get(chave);
-    return norma === undefined || normalizar(norma) === '';
-  });
-
-  // Guarda a lista atual para o clique nas linhas da tabela
-  produtosSemNormaAtual = semNorma;
-
-  // Sincroniza o resultado da verificação com o servidor (banco central)
-  sincronizarServidor(semNorma);
-
-  // Preenche as caixas de seleção com valores únicos (sem repetição)
-  preencherSelecao(selCarga, semNorma.map((p) => p.carga));
-  preencherSelecao(selFornecedor, semNorma.map((p) => p.descricaoFornecedor));
-
-  if (semNorma.length === 0) {
-    resultadoInfo.textContent =
-      '✅ Todos os produtos possuem SEQPRODUTO e norma preenchidos no banco de dados.';
-    return;
+  const resultado = window.Cruzamento.cruzarProdutos(produtosArquivo, cadastroParaCruzamento);
+  produtosSemNormaAtual = resultado.produtos;
+  preencherSelecao(selCarga, produtosSemNormaAtual.map((p) => p.carga));
+  preencherSelecao(selFornecedor, produtosSemNormaAtual.map((p) => p.descricaoFornecedor));
+  resultadoInfo.textContent = `${produtosSemNormaAtual.length} produto(s) da Programação de Entregas processado(s). ${produtosSemNormaAtual.filter((p) => p.encontrado).length} encontrado(s); ${produtosSemNormaAtual.filter((p) => !p.encontrado).length} não encontrado(s).`;
+  if (resultado.duplicidades.length) {
+    resultadoInfo.textContent += ` ${resultado.duplicidades.length} duplicidade(s) no CadastroLogistico; primeira ocorrência preservada.`;
   }
-
-  // Desenha a tabela respeitando os filtros das caixas de seleção
   renderizarTabela();
 }

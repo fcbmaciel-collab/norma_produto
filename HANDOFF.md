@@ -125,6 +125,52 @@ Para cada `SEQPRODUTO` do arquivo de pesquisa: entra na tabela de "sem norma" se
 
 **Testes**: `tests/importacao.test.js` (node:test nativo, `npm test`) — 15 testes cobrindo os 12 cenários obrigatórios do protocolo do usuário + detecção de delimitador/codificação. **Todos passando, incluindo o teste 8c com o arquivo real `CadastroLogístico.txt`: 3.275 registros válidos, 0 rejeitados, 0 duplicados, CP850, tab, identificador `CODIGO`.**
 
+## 4.4 Auditoria e finalização do importador (29/12/2026 — LOCAL, aguardando autorização de push)
+
+### Correções da auditoria (revisão independente das 7 auditorias)
+
+- **Seleção manual de codificação**: `parseArquivo(dados, nome, { codificacao })` aceita `'auto'|'UTF-8'|'CP850'|'WINDOWS-1252'|'UTF-16LE'|'UTF-16BE'`. Valor desconhecido → erro claro (nunca inventa codificação). Seleção manual tem prioridade total sobre a detecção. UI: `<select id="selCodBanco">` / `selCodProdutos` em cada área de arquivo.
+- **Duplicidades**: o parser devolve apenas o **primeiro registro** de cada código (`linhasUnicas`); duplicados são contabilizados (`relatorio.codigosDuplicados`) e listados (`codigosDuplicadosLista`, cap 100). Problema do `Map.set` last-wins eliminado na origem.
+- **.gitignore restaurado**: `node_modules/`, `normas.db*`, `normas_smoke.db*` (verificado com `git check-ignore`).
+- **Teste 8c honesto**: usa a opção `{ skip }` do `node:test` — arquivo real ausente aparece como "skipped / teste NÃO executado", nunca como aprovado. O teste fixa o estado ATUAL do arquivo real do usuário (UTF-8 BOM, `;`, `CODIGO`): se for re-exportado em outro formato, o teste deve ser revisado.
+
+### Finalização (lote atual — ainda não commitado)
+
+- **Prévia da codificação**: `#previaBanco` / `#previaProdutos` mostram codificação usada + delimitador + amostra curta (160 chars, controles removidos) do conteúdo decodificado. Refeita automaticamente quando o usuário muda a codificação (bytes ficam em memória: `bytesBanco`/`bytesProdutos`). Renderizada **somente via `textContent`** (nunca innerHTML com conteúdo importado). Helper testável: `Importacao.previaAmostra(texto, maxChars)`.
+- **UTF-16BE**: opção adicionada aos dois selects (backend já suportava; detecção automática por BOM `FE FF` mantida; sem BOM, usa-se a seleção manual).
+- **Compatibilidade CSV/TXT — mesmo mecanismo**: novo `dividirRegistros(texto)` faz a divisão em **registros lógicos** respeitando aspas multilinha (campos CSV com quebras de linha dentro de aspas não quebram mais o parser — antes, `texto.split(/\r?\n/)` os quebrava). `parseArquivo` e `detectarDelimitador` passam a usar registros lógicos. Inputs aceitam `.txt,.csv`; CRLF normalizado.
+- **Testes**: `tests/importacao.test.js` agora tem **30 testes** (node:test nativo): 12 cenários obrigatórios + seleção manual (14) + UTF-16LE BOM (15) + suíte CSV 16a–16g (`;`, `,`, campos entre aspas com vírgula E `;`, quebras de linha entre aspas + CRLF, `dividirRegistros`, Excel UTF-16LE, regressão tab) + prévia (17) + aspas malformadas 18a/18b/18c/19/20 (ver 4.5). Todos passando; 8c com arquivo real executado e aprovado (3.275 registros).
+
+## 4.5 Correção: reprocessamento na troca de codificação (29/12/2026 — LOCAL, aguardando autorização de push)
+
+**Problema**: os eventos `change` de `selCodBanco`/`selCodProdutos` chamavam apenas `atualizarPrevia()`. A prévia visual mudava, mas os dados em memória (mapas da verificação, relatório, status do arquivo) continuavam com a importação anterior — o usuário via uma codificação correta na prévia enquanto a aplicação usava dados desatualizados.
+
+**Solução — `public/script.js` (sem duplicação de código)**:
+- Corpos da importação extraídos para funções nomeadas `processarBanco(bytes, nomeArquivo)` e `processarProdutos(bytes, nomeArquivo)` (retornam `ok`). O carregamento inicial e o `change` chamam as mesmas funções — nada duplicado.
+- Ao mudar a codificação de um arquivo já carregado: prévia → reprocessa os bytes originais (`bytesBanco`/`bytesProdutos`) → reconstrói mapas → atualiza relatório e status. **Não** reexecuta `executarVerificacao()` automaticamente (regra do usuário); o fluxo normal de verificação continua sob controle do usuário.
+- Comportamento inicial preservado: banco carregado só verifica se `ok`; produtos sempre verifica.
+- `mostrarRelatorio` exibe agora `registrosMalformadosAspas` quando > 0.
+
+**Aspas malformadas — `public/importacao.js`**:
+- `motivoAspasInvalidas(bruto, delim)` (exportada na API): detecta (1) aspas em posição inválida (conteúdo antes da aspa no campo), (2) **caracteres indevidos após o fechamento** de campo entre aspas (novo) e (3) aspa aberta sem fechamento no fim do arquivo (motivo agora informa que o conteúdo restante foi absorvido pela aspa).
+- **Decisão final (protocolo "REJEIÇÃO SEGURA", 29/12/2026)**: registros com aspas estruturalmente inválidas são **REJEITADOS** — contabilizados uma única vez em `registrosMalformadosAspas` (+ `exemplosMalformadosAspas`, cap 100), **não entram em `linhas`** e não alimentam os mapas da aplicação. Sem dupla contagem em `registrosRejeitados` (`continue` antes das demais validações). Linhas absorvidas por aspa aberta não viram produtos independentes.
+
+**Testes**: 18a (aspa aberta no fim: registro REJEITADO, linhas absorvidas não viram produtos, sem dupla contagem), 18b (aspas escapadas `""` balanceadas aceitas), 18c (caracteres após fechamento rejeitados), 19 (aspas em posição inválida REJEITADAS), 20 (CSV malformado entre válidos: só o malformado é rejeitado). `npm test`: **30/30 passando, 0 falhas** (8c com arquivo real EXECUTADO e aprovado: 3.275 registros).
+
+**Demo de reprocessamento**: `C:\Users\Maciel\.lmstudio\scratchpads\k4\demo-reprocessamento.js` (stub mínimo de DOM em Node, carrega o `script.js` real) comprova: CP850 → forçar UTF-8 gera erro claro de validação → voltar CP850 restaura os dados; `change` em produtos atualiza status sem re-verificar; 3 eventos `banco-carregado` despachados.
+
+### Codificações suportadas (resumo)
+
+| Codificação | Auto | Manual | Observação |
+|---|---|---|---|
+| UTF-8 (com/sem BOM) | ✅ | ✅ (fatal: erro se não for) | BOM removido do texto |
+| UTF-16 LE | ✅ (BOM FF FE) | ✅ | formato "Texto Unicode" do Excel |
+| UTF-16 BE | ✅ (BOM FE FF) | ✅ (obrigatório sem BOM) | sem BOM, auto não detecta (ambiguidade) |
+| CP850 | ✅ (pontuação PT) | ✅ | decodificadores single-byte nunca falham: "sem erro" ≠ "correto" — conferir pela prévia |
+| Windows-1252 | ✅ (pontuação PT) | ✅ | idem CP850 |
+
+### Delimitadores suportados: tabulação, ponto e vírgula, pipe, vírgula (detecção por consistência × média de campos, sobre registros lógicos). Identificadores reconhecidos no cabeçalho: `SEQPRODUTO` e `CODIGO` (exact match, depois "contém").
+
 ## 5. Preferências do usuário (não violar)
 
 - Toda a comunicação e UI em **português brasileiro**.
@@ -161,9 +207,9 @@ pagina-produtos/            (git: fcbmaciel-collab/norma_produto)
 ├── package.json            ← engines: node >=22.13.0, start: node server.js, test: node --test tests/
 ├── README.md               ← instruções de uso e deploy
 ├── HANDOFF.md              ← este documento
-├── .gitignore              ← exclui normas.db, -wal, -shm
+├── .gitignore              ← exclui normas.db, -wal, -shm, node_modules/, normas_smoke.db*
 ├── tests/
-│   └── importacao.test.js  ← 15 testes do módulo de importação (node:test)
+│   └── importacao.test.js  ← 30 testes do módulo de importação (node:test)
 └── public/
     ├── index.html          ← página /admin (verificação)
     ├── script.js           ← lógica do admin (verificação, filtros, modal, sync)
@@ -182,3 +228,41 @@ cd pagina-produtos
 node server.js        # Admin: http://localhost:3000/admin · Cliente: http://localhost:3000/
 npm test              # testes do módulo de importação (node --test)
 ```
+
+### 4.5. Validações finais do importador
+
+- O diagnóstico CSV usa estados explícitos de campo (início, sem aspas, entre aspas e fechado). Uma nova aspa depois do fechamento é rejeitada, inclusive quando há espaços entre as aspas; espaços antes do delimitador/fim continuam tolerados. Aspas escapadas (`""`) dentro de campos entre aspas continuam válidas.
+- O cabeçalho é validado estruturalmente antes de ser dividido e interpretado. Cabeçalho com aspas malformadas interrompe a importação com erro claro.
+- UTF-16LE e UTF-16BE são decodificados com `TextDecoder` em modo fatal, rejeitando sequências inválidas e bytes finais incompletos.
+- Ao alterar a codificação de um arquivo já carregado, os bytes originais são reprocessados, mas o resultado de verificação anterior é apagado e marcado como desatualizado. O usuário deve clicar em **Executar verificação** para recalcular; não há execução automática nessa alteração.
+- Exemplos de rejeição e duplicidade usam o termo **registro** porque CSV pode conter quebras de linha dentro de campos entre aspas; o número exibido é ordinal do registro lógico, não necessariamente linha física.
+- O script de testes aponta diretamente para `tests/importacao.test.js`, evitando diferenças de resolução de diretório entre ambientes Node/Windows/Linux.
+
+
+## 4.6 Cabeçalho variável e Programação de Entregas (30/12/2026 — LOCAL)
+
+- `public/importacao.js` agora procura o cabeçalho nas primeiras 20 linhas lógicas, ignorando títulos e linhas de preenchimento anteriores. O cabeçalho é reconhecido pela presença de um identificador aceito; não basta uma linha ter delimitadores.
+- Identificadores reconhecidos: `SEQPRODUTO`, `CODIGO` e `COD. PRODUTO`. A comparação remove acentos, espaços e pontuação (`COD. PRODUTO` → `CODPRODUTO`), preservando o nome original normalizado em maiúsculas no relatório.
+- O relatório informa `linhaCabecalho` (linha física original) e `registroCabecalho` (posição lógica). `public/script.js` exibe a linha do cabeçalho no relatório visual.
+- Testes adicionados para cabeçalho após título/linhas de preenchimento, normalização do identificador, cabeçalho inexistente e arquivo real `Programação de Entregas.csv`.
+- Não houve alteração em autenticação, sessões, CSRF, servidor ou banco de dados.
+- Resultado do arquivo real deve ser registrado após executar `PROGRAMACAO_ENTREGAS=... npm test` (PowerShell: `$env:PROGRAMACAO_ENTREGAS=...; npm test`).
+
+
+### Implementação do cruzamento da primeira tabela do Admin
+
+- A primeira tabela cruza a Programação de Entregas (`COD. PRODUTO`) com o CadastroLogistico (`SEQPRODUTO`), preservando a ordem e todos os registros da programação.
+- A leitura continua usando `Importacao.parseArquivo`, com opções locais para preservar duplicidades e, na programação, manter registros com código vazio para que não sejam descartados.
+- `public/cruzamento.js` contém a lógica pura do cruzamento. Códigos são convertidos para texto e aparados, sem conversão numérica, preservando zeros à esquerda.
+- O cadastro usa `DESCCOMPLETA`, `PALETELASTRO`, `PALETEALTURA`, `ALTURA`, `LARGURA`, `PROFUND` e `PESOBRUTO` (origem confirmada pelo usuário para a coluna PESO).
+- Duplicidades no CadastroLogistico são relatadas; a primeira ocorrência é usada para preencher a tabela.
+- Conteúdo da tabela é inserido com `textContent`; autenticação, sessão, CSRF, cookies e rotas do servidor não foram alterados.
+- Testes adicionais em `tests/cruzamento.test.js` e `tests/cruzamento-arquivos.test.js`.
+
+## Filtros da tabela no padrão Excel
+- Os campos de texto em linha foram substituídos por botões de menu nos cabeçalhos das 10 colunas.
+- Cada menu oferece pesquisa de valores distintos, seleção múltipla por checkbox, selecionar todos, limpar seleção e aplicar/cancelar.
+- Há ordenação crescente e decrescente por coluna; a ordenação atua sobre uma cópia dos resultados filtrados e não altera a ordem base dos registros.
+- Filtros entre colunas são combinados por E; valores selecionados dentro de uma coluna são combinados por OU.
+- O botão global Limpar filtros remove filtros de coluna, carga, fornecedor e ordenação.
+- Menus fecham por clique fora ou tecla Escape.

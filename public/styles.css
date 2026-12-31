@@ -803,3 +803,79 @@ body {
 .relatorio-importacao:empty {
   display: none;
 }
+
+/* ===== Prévia da codificação (importação de arquivos) ===== */
+.previa-importacao {
+  white-space: pre-line;
+  margin-top: 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--texto-secundario);
+  background: var(--fundo-secundario, #111827);
+  border: 1px dashed var(--borda, #263244);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  max-height: 6.5em;
+  overflow-y: auto;
+  word-break: break-word;
+}
+.previa-importacao:empty {
+  display: none;
+}
+
+/* ===== Seletor de codificação (importação de arquivos) ===== */
+.campo-codificacao {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--texto-secundario);
+}
+.campo-codificacao select {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: var(--fundo-secundario);
+  color: var(--texto-principal);
+  font: inherit;
+}
+.campo-codificacao select:focus {
+  outline: none;
+  border-color: var(--primaria);
+  box-shadow: 0 0 0 3px var(--primaria-fraca);
+}
+
+
+/* Item da programação sem correspondência no CadastroLogistico. */
+.item-nao-encontrado {
+  color: #d6a66a;
+  font-style: italic;
+  opacity: 0.9;
+}
+
+/* Cabeçalhos e menus de filtro estilo Excel */
+.cabecalho-filtros-excel th { position: relative; white-space: nowrap; }
+.cabecalho-coluna { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.botao-filtro-excel { flex:0 0 auto; width:25px; height:25px; border:1px solid var(--borda); border-radius:5px; background:var(--superficie); color:var(--texto-secundario); cursor:pointer; }
+.botao-filtro-excel:hover,.botao-filtro-excel.ativo { border-color:var(--destaque,var(--borda-forte)); color:var(--texto-principal); background:var(--superficie-elevada); }
+.menu-filtro-excel { position:absolute; z-index:30; top:calc(100% + 4px); left:0; width:270px; max-width:min(85vw,320px); padding:12px; border:1px solid var(--borda-forte,var(--borda)); border-radius:10px; background:var(--superficie-elevada); color:var(--texto-principal); box-shadow:0 14px 38px rgba(0,0,0,.38); white-space:normal; font-weight:400; }
+.busca-filtro-excel { width:100%; box-sizing:border-box; padding:9px 10px; border:1px solid var(--borda); border-radius:6px; background:var(--superficie); color:var(--texto-principal); font:inherit; }
+.acoes-menu-filtro,.acoes-ordenacao-filtro,.rodape-menu-filtro { display:flex; gap:7px; margin-top:9px; }
+.acoes-menu-filtro button,.acoes-ordenacao-filtro button,.rodape-menu-filtro button { padding:6px 8px; border:1px solid var(--borda); border-radius:6px; background:var(--superficie); color:var(--texto-principal); font:inherit; font-size:.76rem; cursor:pointer; }
+.lista-valores-filtro { max-height:230px; overflow:auto; margin-top:9px; padding:5px 2px; border-block:1px solid var(--borda); }
+.opcao-filtro-excel { display:flex; align-items:center; gap:8px; padding:6px 4px; border-radius:5px; font-size:.82rem; cursor:pointer; }
+.opcao-filtro-excel:hover { background:var(--superficie); }
+.opcao-filtro-excel input { accent-color:var(--destaque); }
+.sem-valores-filtro { margin:8px 4px; color:var(--texto-secundario); font-size:.8rem; }
+.acoes-ordenacao-filtro { padding-bottom:8px; border-bottom:1px solid var(--borda); }
+.rodape-menu-filtro { justify-content:flex-end; }
+.rodape-menu-filtro .aplicar-filtro-excel { background:var(--destaque); color:#fff; border-color:var(--destaque); }
+.acoes-filtros-tabela { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; }
+.acoes-filtros-tabela .resultado-info { margin:0; }
+.botao-limpar-filtros { padding:9px 14px; }
+@media (max-width: 640px) {
+  .acoes-filtros-tabela { align-items: flex-start; flex-direction: column; }
+
+}

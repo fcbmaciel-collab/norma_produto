@@ -3,5 +3,8 @@ normas.db
 normas.db-wal
 normas.db-shm
 
+# Bancos de teste (smoke tests locais)
+normas_smoke.db*
+
 # Dependências (se adicionadas no futuro)
-node_modules/normas_smoke.db*
+node_modules/

@@ -30,8 +30,19 @@
       <div class="area-arquivo">
         <h3 class="area-arquivo-titulo">📦 Banco de dados</h3>
         <p class="area-arquivo-texto">Nenhum banco de dados carregado.</p>
-        <button class="card-botao" id="btnArquivo">📂 Selecionar banco de dados (.txt)</button>
-        <input type="file" id="inputArquivo" accept=".txt" hidden>
+        <button class="card-botao" id="btnArquivo">📂 Selecionar banco de dados (.txt ou .csv)</button>
+        <input type="file" id="inputArquivo" accept=".txt,.csv,text/csv,text/plain" hidden>
+        <label class="campo-codificacao">Codificação:
+          <select id="selCodBanco">
+            <option value="auto">Automática (detecção)</option>
+            <option value="UTF-8">UTF-8</option>
+            <option value="CP850">CP850</option>
+            <option value="WINDOWS-1252">Windows-1252</option>
+            <option value="UTF-16LE">UTF-16 LE (Excel)</option>
+            <option value="UTF-16BE">UTF-16 BE</option>
+          </select>
+        </label>
+        <p class="previa-importacao" id="previaBanco"></p>
         <p class="relatorio-importacao" id="relatorioBanco"></p>
       </div>
 
@@ -39,8 +50,19 @@
       <div class="area-arquivo">
         <h3 class="area-arquivo-titulo">⚠️ Produtos sem norma</h3>
         <p class="area-arquivo-texto">Nenhum arquivo de produtos carregado.</p>
-        <button class="card-botao" id="btnProdutos">📂 Selecionar arquivo de produtos (.txt)</button>
-        <input type="file" id="inputProdutos" accept=".txt" hidden>
+        <button class="card-botao" id="btnProdutos">📂 Selecionar arquivo de produtos (.txt ou .csv)</button>
+        <input type="file" id="inputProdutos" accept=".txt,.csv,text/csv,text/plain" hidden>
+        <label class="campo-codificacao">Codificação:
+          <select id="selCodProdutos">
+            <option value="auto">Automática (detecção)</option>
+            <option value="UTF-8">UTF-8</option>
+            <option value="CP850">CP850</option>
+            <option value="WINDOWS-1252">Windows-1252</option>
+            <option value="UTF-16LE">UTF-16 LE (Excel)</option>
+            <option value="UTF-16BE">UTF-16 BE</option>
+          </select>
+        </label>
+        <p class="previa-importacao" id="previaProdutos"></p>
         <p class="relatorio-importacao" id="relatorioProdutos"></p>
       </div>
 
@@ -64,27 +86,33 @@
 
     <!-- Tabela de resultados -->
     <section class="resultado-area">
-      <h3 class="resultado-titulo">Produtos sem norma</h3>
+      <h3 class="resultado-titulo">Programação de Entregas — Cadastro Logístico</h3>
       <p class="resultado-info" id="resultadoInfo">Carregue o banco de dados e o arquivo de produtos para iniciar a verificação.</p>
+      <button class="card-botao" id="btnExecutarVerificacao" type="button" disabled>Executar verificação</button>
       <p class="resultado-info" id="statusSinc"></p>
       <div class="tabela-wrapper">
         <table class="tabela" id="tabelaResultado">
           <thead>
-            <tr>
-              <th>COD PRODUTO</th>
-              <th>DESC PRODUTO</th>
-              <th>NORMA</th>
-              <th>ALTURA</th>
-              <th>LARGURA</th>
-              <th>PROFUNDIDADE</th>
-              <th>PESO</th>
-              <th>DATA FABRICAÇÃO</th>
-              <th>DATA VALIDADE</th>
+            <tr class="cabecalho-filtros-excel">
+              <th><div class="cabecalho-coluna"><span>COD PRODUTO</span><button type="button" class="botao-filtro-excel" data-coluna="0" aria-label="Filtrar COD PRODUTO" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
+              <th><div class="cabecalho-coluna"><span>DESC PRODUTO</span><button type="button" class="botao-filtro-excel" data-coluna="1" aria-label="Filtrar DESC PRODUTO" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
+              <th><div class="cabecalho-coluna"><span>NORMA</span><button type="button" class="botao-filtro-excel" data-coluna="2" aria-label="Filtrar NORMA" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
+              <th><div class="cabecalho-coluna"><span>ALTURA</span><button type="button" class="botao-filtro-excel" data-coluna="3" aria-label="Filtrar ALTURA" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
+              <th><div class="cabecalho-coluna"><span>LARGURA</span><button type="button" class="botao-filtro-excel" data-coluna="4" aria-label="Filtrar LARGURA" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
+              <th><div class="cabecalho-coluna"><span>PROFUNDIDADE</span><button type="button" class="botao-filtro-excel" data-coluna="5" aria-label="Filtrar PROFUNDIDADE" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
+              <th><div class="cabecalho-coluna"><span>PESO</span><button type="button" class="botao-filtro-excel" data-coluna="6" aria-label="Filtrar PESO" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
+              <th><div class="cabecalho-coluna"><span>DATA FABRICAÇÃO</span><button type="button" class="botao-filtro-excel" data-coluna="7" aria-label="Filtrar DATA FABRICAÇÃO" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
+              <th><div class="cabecalho-coluna"><span>DATA VALIDADE</span><button type="button" class="botao-filtro-excel" data-coluna="8" aria-label="Filtrar DATA VALIDADE" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
+              <th><div class="cabecalho-coluna"><span>DATA RECEBIMENTO</span><button type="button" class="botao-filtro-excel" data-coluna="9" aria-label="Filtrar DATA RECEBIMENTO" aria-expanded="false" title="Filtrar e ordenar">▾</button></div></th>
             </tr>
           </thead>
           <tbody id="corpoTabela">
           </tbody>
         </table>
+      </div>
+      <div class="acoes-filtros-tabela">
+        <span class="resultado-info" id="statusFiltrosColunas" aria-live="polite">Abra a seta de cada coluna para pesquisar, selecionar vários valores e ordenar.</span>
+        <button class="card-botao botao-limpar-filtros" id="btnLimparFiltrosColunas" type="button">Limpar filtros</button>
       </div>
     </section>
 
@@ -179,6 +207,7 @@
   </div>
 
   <script src="importacao.js"></script>
+  <script src="cruzamento.js"></script>
   <script src="script.js"></script>
   <script src="solicitacoes.js"></script>
 </body>
