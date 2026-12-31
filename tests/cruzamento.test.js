@@ -13,6 +13,21 @@ test('produto encontrado: mapeia todos os sete campos', () => {
   const r = cruzarProdutos([item('123')], [cadastro('123')]).produtos[0];
   assert.deepEqual([r.codigo, r.descricao, r.norma, r.altura, r.largura, r.profundidade, r.peso], ['123','Produto','2 x 5','10','20','30','4,5']);
 });
+test('preserva a SENHA da programação como texto, inclusive zeros à esquerda', () => {
+  const r = cruzarProdutos([item('123', { senha: '000847' })], [cadastro('123')]).produtos[0];
+  assert.equal(r.senha, '000847');
+});
+
+test('preserva SENHA em linhas não encontradas e em ocorrências repetidas', () => {
+  const r = cruzarProdutos([
+    item('404', { senha: '0001' }),
+    item('123', { senha: '0002' }),
+    item('123', { senha: '0003' }),
+  ], [cadastro('123')]).produtos;
+  assert.deepEqual(r.map((p) => p.senha), ['0001', '0002', '0003']);
+  assert.notEqual(r[1], r[2]);
+});
+
 test('norma especial quando lastro e altura do palete são 1', () => {
   assert.equal(cruzarProdutos([item('1')], [cadastro('1',{paletelastro:'1',paletealtura:'1'})]).produtos[0].norma, 'Norma');
 });
