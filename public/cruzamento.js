@@ -21,17 +21,25 @@
       indice.set(codigo, { dados: registro, registro: posicao + 1 });
     });
 
-    const produtos = (programacao || []).map((origem, posicao) => {
+    const codigosProgramacao = new Set();
+    const produtos = [];
+    (programacao || []).forEach((origem, posicao) => {
+      const codigo = normalizarCodigo(origem.codigo);
+      // COD PRODUTO é a identidade única. Preserva a primeira ocorrência,
+      // mesmo quando a SENHA das ocorrências seguintes for diferente.
+      if (codigo && codigosProgramacao.has(codigo)) return;
+      if (codigo) codigosProgramacao.add(codigo);
       const codigo = normalizarCodigo(origem.codigo);
       const encontrado = codigo ? indice.get(codigo) : null;
       if (!encontrado) {
-        return {
+        produtos.push({
           codigo: origem.codigo == null ? '' : String(origem.codigo),
           descricao: 'Item não encontrado', senha: String(origem.senha ?? ''), norma: '', altura: '', largura: '', profundidade: '', peso: '',
           carga: origem.carga || '', descricaoFornecedor: origem.descricaoFornecedor || '',
           dataFabricacao: '', dataValidade: '', dataRecebimento: origem.dataRecebimento || '', encontrado: false,
           registroProgramacao: posicao + 1,
-        };
+        });
+        return;
       }
       const d = encontrado.dados;
       const lastro = d.paletelastro;
@@ -39,13 +47,13 @@
       const norma = !String(lastro ?? '').trim() || !String(alturaPalete ?? '').trim() ||
         (String(lastro).trim() === '1' && String(alturaPalete).trim() === '1')
         ? 'Norma' : `${String(lastro).trim()} x ${String(alturaPalete).trim()}`;
-      return {
+      produtos.push({
         codigo: String(d.seqproduto), descricao: d.desccompleta || '', senha: String(origem.senha ?? ''), norma,
         altura: d.altura || '', largura: d.largura || '', profundidade: d.profund || '', peso: d.pesobruto || '',
         carga: origem.carga || '', descricaoFornecedor: origem.descricaoFornecedor || '',
         dataFabricacao: '', dataValidade: '', dataRecebimento: origem.dataRecebimento || '', encontrado: true,
         registroProgramacao: posicao + 1,
-      };
+      });
     });
     return { produtos, duplicidades };
   }
