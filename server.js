@@ -29,8 +29,15 @@ db.exec(`
     descricao TEXT,
     carga TEXT,
     fornecedor TEXT,
-    atualizado_em TEXT DEFAULT (datetime('now', 'localtime'))
+    atualizado_em TEXT DEFAULT (datetime('now', 'localtime')),
+    senha TEXT
   );
+
+  CREATE TABLE IF NOT EXISTS configuracoes (
+    chave TEXT PRIMARY KEY,
+    valor TEXT NOT NULL
+  );
+  INSERT OR IGNORE INTO configuracoes (chave, valor) VALUES ('cliente_visivel', '1');
 
   CREATE TABLE IF NOT EXISTS normas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,6 +65,9 @@ db.exec(`
     resolvido_em TEXT
   );
 `);
+
+// Migração defensiva: acrescenta campos opcionais a bancos já existentes.
+try { db.exec('ALTER TABLE produtos_sem_norma ADD COLUMN senha TEXT'); } catch (e) { /* já existe */ }
 
 // Migração defensiva: bancos criados antes de 26/12/2026 não têm as colunas
 // completas do produto — adiciona as que faltarem (erro = coluna já existe)
@@ -131,7 +141,7 @@ const stmtsSeguranca = {
 const stmts = {
   limparProdutos: db.prepare('DELETE FROM produtos_sem_norma'),
   inserirProduto: db.prepare(
-    'INSERT INTO produtos_sem_norma (seqproduto, descricao, carga, fornecedor) VALUES (?, ?, ?, ?)'
+    'INSERT INTO produtos_sem_norma (seqproduto, descricao, carga, fornecedor, senha) VALUES (?, ?, ?, ?, ?)'
   ),
   cargas: db.prepare(`
     SELECT DISTINCT carga FROM produtos_sem_norma
@@ -178,7 +188,7 @@ const stmts = {
   `),
   // Produtos sem norma de uma carga, com a norma mais recente salva (se houver)
   produtosPorCarga: db.prepare(`
-    SELECT p.seqproduto, p.descricao, p.carga, p.fornecedor,
+    SELECT p.seqproduto, p.descricao, p.carga, p.fornecedor, p.senha,
            n.norma, n.altura, n.largura, n.profundidade, n.peso,
            n.data_fabricacao, n.data_validade
     FROM produtos_sem_norma p
@@ -190,7 +200,7 @@ const stmts = {
   `),
   // Todos os produtos sem norma, com a norma mais recente salva (se houver)
   produtosTodos: db.prepare(`
-    SELECT p.seqproduto, p.descricao, p.carga, p.fornecedor,
+    SELECT p.seqproduto, p.descricao, p.carga, p.fornecedor, p.senha,
            n.norma, n.altura, n.largura, n.profundidade, n.peso,
            n.data_fabricacao, n.data_validade
     FROM produtos_sem_norma p
@@ -433,7 +443,8 @@ const servidor = http.createServer(async (req, res) => {
             seq,
             texto(p.descricao, 500),
             texto(p.carga, 100),
-            texto(p.fornecedor, 500)
+            texto(p.fornecedor, 500),
+            texto(p.senha, 100)
           );
         }
         db.exec('COMMIT');
@@ -467,16 +478,14 @@ const servidor = http.createServer(async (req, res) => {
           const descricao = texto(p.descricao, 500);
           const carga = texto(p.carga, 100);
           const fornecedor = texto(p.fornecedor, 500);
-          // Evita duplicar o mesmo produto na mesma carga/fornecedor sem
-          // impor UNIQUE na tabela legada nem apagar registros já enviados.
-          const existente = db.prepare(`
-            SELECT id FROM produtos_sem_norma
-            WHERE seqproduto = ? AND COALESCE(carga, '') = ?
-              AND COALESCE(fornecedor, '') = ?
-            LIMIT 1
-          `).get(seq, carga, fornecedor);
+          const senha = texto(p.senha, 100);
+          // COD PRODUTO é a identidade única, independentemente de SENHA,
+          // carga ou fornecedor. A primeira ocorrência mantém seus metadados.
+          const existente = db.prepare(
+            'SELECT id FROM produtos_sem_norma WHERE seqproduto = ? LIMIT 1'
+          ).get(seq);
           if (!existente) {
-            stmts.inserirProduto.run(seq, descricao, carga, fornecedor);
+            stmts.inserirProduto.run(seq, descricao, carga, fornecedor, senha);
             recebidos += 1;
           }
         }
@@ -530,7 +539,60 @@ const servidor = http.createServer(async (req, res) => {
           });
         }
       }
-      return enviarJSON(res, 200, { ok: true, produtos: linhas });
+      const visibilidade = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'cliente_visivel'").get();
+      return enviarJSON(res, 200, { ok: true, produtos: linhas, cliente_visivel: !visibilidade || visibilidade.valor === '1' });
+    }
+
+    // --- Administração: controlar visibilidade da tabela pública ---
+    if (caminho === '/api/admin/cliente/visibilidade' && req.method === 'POST') {
+      const sessaoAdmin = exigirAdmin(req, res);
+      if (!sessaoAdmin) return;
+      if (!exigirCSRF(req, res, sessaoAdmin)) return;
+      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      if (typeof dados.visivel !== 'boolean') return enviarJSON(res, 400, { ok: false, erro: 'Estado de visibilidade inválido.' });
+      db.prepare("UPDATE configuracoes SET valor = ? WHERE chave = 'cliente_visivel'").run(dados.visivel ? '1' : '0');
+      auditar('visibilidade_cliente_alterada', ipCliente(req), dados.visivel ? 'visível' : 'oculta');
+      return enviarJSON(res, 200, { ok: true, visivel: dados.visivel });
+    }
+
+    // --- Administração: limpeza definitiva dos dados operacionais ---
+    if (caminho === '/api/admin/limpar-historico' && req.method === 'POST') {
+      const sessaoAdmin = exigirAdmin(req, res);
+      if (!sessaoAdmin) return;
+      if (!exigirCSRF(req, res, sessaoAdmin)) return;
+      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      if (!senhaCorreta(String(dados.senha || ''))) return enviarJSON(res, 403, { ok: false, erro: 'Senha administrativa incorreta.' });
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const removidos = {
+          produtos: Number(db.prepare('SELECT COUNT(*) AS total FROM produtos_sem_norma').get().total),
+          normas: Number(db.prepare('SELECT COUNT(*) AS total FROM normas').get().total),
+          solicitacoes: Number(db.prepare('SELECT COUNT(*) AS total FROM solicitacoes_norma').get().total),
+        };
+        db.exec('DELETE FROM produtos_sem_norma; DELETE FROM normas; DELETE FROM solicitacoes_norma;');
+        stmtsSeguranca.auditoriaInserir.run('historico_operacional_limpo', ipCliente(req), JSON.stringify(removidos));
+        db.exec('COMMIT');
+        return enviarJSON(res, 200, { ok: true, removidos });
+      } catch (erro) {
+        db.exec('ROLLBACK');
+        throw erro;
+      }
+    }
+
+    // Relatório completo: uma linha por produto com a norma mais recente.
+    if (caminho === '/api/normas/relatorio' && req.method === 'GET') {
+      const dados = db.prepare(`
+        SELECT n.seqproduto, COALESCE(p.descricao, n.descricao, '') AS descricao,
+               COALESCE(p.senha, '') AS senha, n.norma, n.altura, n.largura,
+               n.profundidade, n.peso, n.data_fabricacao, n.data_validade
+        FROM normas n
+        LEFT JOIN produtos_sem_norma p ON p.id = (
+          SELECT MIN(p2.id) FROM produtos_sem_norma p2 WHERE p2.seqproduto = n.seqproduto
+        )
+        WHERE n.id = (SELECT MAX(n2.id) FROM normas n2 WHERE n2.seqproduto = n.seqproduto)
+        ORDER BY n.seqproduto
+      `).all();
+      return enviarJSON(res, 200, { ok: true, dados });
     }
 
     // --- API: salvar norma informada no admin ---
