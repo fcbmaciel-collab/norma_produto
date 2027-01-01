@@ -293,7 +293,7 @@ const stmtRateLimit = db.prepare(`
       ELSE rate_limits.contador + 1
     END,
     expira_em = CASE
-      WHEN rate_limits.expira_em <= unixepoch() THEN unixepoch() + excluded.expira_em - (unixepoch() - 0)
+      WHEN rate_limits.expira_em <= unixepoch() THEN excluded.expira_em
       ELSE rate_limits.expira_em
     END
   RETURNING contador
