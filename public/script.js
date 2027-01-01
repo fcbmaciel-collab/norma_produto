@@ -702,7 +702,7 @@ async function enviarProdutosSelecionados() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-csrf-token': window.tokenCSRF || '' },
       body: JSON.stringify({ produtos: selecionados.map((p) => ({
-        seqproduto: p.codigo, descricao: p.descricao,
+        seqproduto: p.codigo, descricao: p.descricao, senha: p.senha,
         carga: p.carga, fornecedor: p.descricaoFornecedor
       })) })
     });
