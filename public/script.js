@@ -361,9 +361,8 @@ function processarProdutos(bytes, nomeArquivo) {
   // Coluna da descrição da tabela: procura "DESCRICAO_1" exata; se não existir, cai no que contiver "DESC"
   const idxDesc = acharColunaExata(cabecalho, 'DESCRICAO_1');
   const idxDescFallback = idxDesc >= 0 ? idxDesc : acharColuna(cabecalho, 'DESC');
-  // Coluna usada na caixa "Fornecedor": procura a coluna "DESCRICAO" exata (não confunde com "DESCRICAO_1")
-  const idxDescricao = acharColunaExata(cabecalho, 'DESCRICAO');
-  const idxDescricaoValido = idxDescricao >= 0 ? idxDescricao : idxDescFallback;
+  // O filtro Fornecedor deve usar exclusivamente a coluna FORNECEDOR da Programação.
+  const idxFornecedor = acharColunaExata(cabecalho, 'FORNECEDOR');
   const idxCarga = acharColuna(cabecalho, 'CARGA');
   const idxDataAgenda = acharColuna(cabecalho, 'DATA DA AGENDA');
   const idxSenha = acharColunaExata(cabecalho, 'SENHA');
@@ -373,8 +372,8 @@ function processarProdutos(bytes, nomeArquivo) {
       const codigo = idxSeq >= 0 ? (campos[idxSeq] || '').trim() : '';
       // Coluna "DESCRICAO_1": alimenta a tabela de produtos sem norma
       const descricao = idxDescFallback >= 0 ? (campos[idxDescFallback] || '').trim() : '';
-      // Coluna "DESCRICAO": alimenta a caixa de seleção "Fornecedor"
-      const descricaoFornecedor = idxDescricaoValido >= 0 ? (campos[idxDescricaoValido] || '').trim() : '';
+      // Coluna "FORNECEDOR": alimenta o filtro Fornecedor
+      const descricaoFornecedor = idxFornecedor >= 0 ? (campos[idxFornecedor] || '').trim() : '';
       const carga = idxCarga >= 0 ? (campos[idxCarga] || '').trim() : '';
       const dataRecebimento = idxDataAgenda >= 0 ? (campos[idxDataAgenda] || '').trim() : '';
       const senha = idxSenha >= 0 ? String(campos[idxSenha] ?? '').trim() : '';
