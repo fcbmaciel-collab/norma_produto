@@ -29,7 +29,6 @@
       // mesmo quando a SENHA das ocorrências seguintes for diferente.
       if (codigo && codigosProgramacao.has(codigo)) return;
       if (codigo) codigosProgramacao.add(codigo);
-      const codigo = normalizarCodigo(origem.codigo);
       const encontrado = codigo ? indice.get(codigo) : null;
       if (!encontrado) {
         produtos.push({
