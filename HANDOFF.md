@@ -327,3 +327,12 @@ npm test              # testes do módulo de importação (node --test)
 - O filtro **Fornecedor** passa a ser alimentado exclusivamente pela coluna FORNECEDOR do arquivo Programação de Entregas.csv. A leitura do cabeçalho é feita pelo nome exato da coluna; não usa mais DESCRICAO/DESCRICAO_1 como fallback para fornecedor.
 - A página cliente mantém os filtros Fornecedor e SENHA; o filtro SENHA continua vindo da coluna SENHA da Programação de Entregas.
 - Alterações feitas na branch implementacao-cruzamento-filtros. Aguardando revisão visual e testes funcionais do usuário; não houve merge na main nem deploy.
+
+## 4.9 Fornecedor como coluna da tabela administrativa (01/01/2027)
+
+- Removido o seletor geral de Fornecedor da página administrativa.
+- Adicionada a coluna **FORNECEDOR** à tabela principal, posicionada após SENHA.
+- A coluna usa exatamente o valor extraído da coluna FORNECEDOR de Programação de Entregas.csv (propriedade descricaoFornecedor no objeto de cruzamento).
+- A coluna FORNECEDOR possui filtro e ordenação no menu de coluna, integrado ao mecanismo de filtros múltiplos da tabela. Os índices das colunas seguintes foram atualizados.
+- A página do cliente mantém o filtro geral Fornecedor, alimentado pelos valores enviados ao servidor.
+- Alterações na branch implementacao-cruzamento-filtros. Ainda pendente execução dos testes e validação visual pelo usuário.
