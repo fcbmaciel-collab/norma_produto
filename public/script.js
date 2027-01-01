@@ -182,7 +182,6 @@ const textoProdutos = document.querySelector('#btnProdutos').previousElementSibl
 const resultadoInfo = document.getElementById('resultadoInfo');
 const statusSinc = document.getElementById('statusSinc');
 const corpoTabela = document.getElementById('corpoTabela');
-const selFornecedor = document.getElementById('selFornecedor');
 const botoesFiltroExcel = Array.from(document.querySelectorAll('.botao-filtro-excel'));
 const filtrosExcelSelecionados = new Map();
 let menuFiltroAberto = null;
@@ -290,7 +289,6 @@ function invalidarResultadoVerificacao(mensagem) {
   produtosSelecionadosEnvio.clear();
   corpoTabela.innerHTML = '';
   resultadoInfo.textContent = mensagem;
-  if (selFornecedor) preencherSelecao(selFornecedor, []);
   if (statusSinc) statusSinc.textContent = '';
   const botao = document.getElementById('btnExecutarVerificacao');
   if (botao) botao.disabled = mapaNormas.size === 0 || produtosArquivo.length === 0;
@@ -705,14 +703,11 @@ function renderizarTabela() {
     return;
   }
 
-  const fornecedorSelecionado = selFornecedor.value;
-  const filtrosAtivos = Array.from({ length: 11 }, (_, indice) => filtrosExcelSelecionados.get(indice) || new Set());
+  const filtrosAtivos = Array.from({ length: 12 }, (_, indice) => filtrosExcelSelecionados.get(indice) || new Set());
 
   const filtrados = produtosSemNormaAtual.filter((produto) => {
-    const okFornecedor = !fornecedorSelecionado || produto.descricaoFornecedor === fornecedorSelecionado;
-    if (!okFornecedor) return false;
     const salvo = mapaNormasSalvas.get(normalizar(String(produto.codigo || '').trim()));
-    const valoresColunas = [produto.codigo, produto.descricao, produto.senha,
+    const valoresColunas = [produto.codigo, produto.descricao, produto.senha, produto.descricaoFornecedor,
       salvo?.norma || produto.norma, salvo?.altura || produto.altura,
       salvo?.largura || produto.largura, salvo?.profundidade || produto.profundidade,
       salvo?.peso || produto.peso, salvo?.data_fabricacao || produto.dataFabricacao,
@@ -731,12 +726,12 @@ function renderizarTabela() {
 
   if (ordenacaoFiltroExcel) {
     const { indice, direcao } = ordenacaoFiltroExcel;
-    const propriedadesOrdenacao = ['codigo','descricao','senha','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
+    const propriedadesOrdenacao = ['codigo','descricao','senha','descricaoFornecedor','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
     filtrados.sort((a,b) => {
       const va = mapaNormasSalvas.get(normalizar(String(a.codigo || '').trim()));
       const vb = mapaNormasSalvas.get(normalizar(String(b.codigo || '').trim()));
-      const valorA = indice >= 3 ? [va?.norma || a.norma, va?.altura || a.altura, va?.largura || a.largura, va?.profundidade || a.profundidade, va?.peso || a.peso, va?.data_fabricacao || a.dataFabricacao, va?.data_validade || a.dataValidade, a.dataRecebimento][indice - 3] : a[propriedadesOrdenacao[indice]];
-      const valorB = indice >= 3 ? [vb?.norma || b.norma, vb?.altura || b.altura, vb?.largura || b.largura, vb?.profundidade || b.profundidade, vb?.peso || b.peso, vb?.data_fabricacao || b.dataFabricacao, vb?.data_validade || b.dataValidade, b.dataRecebimento][indice - 3] : b[propriedadesOrdenacao[indice]];
+      const valorA = indice >= 4 ? [va?.norma || a.norma, va?.altura || a.altura, va?.largura || a.largura, va?.profundidade || a.profundidade, va?.peso || a.peso, va?.data_fabricacao || a.dataFabricacao, va?.data_validade || a.dataValidade, a.dataRecebimento][indice - 4] : a[propriedadesOrdenacao[indice]];
+      const valorB = indice >= 4 ? [vb?.norma || b.norma, vb?.altura || b.altura, vb?.largura || b.largura, vb?.profundidade || b.profundidade, vb?.peso || b.peso, vb?.data_fabricacao || b.dataFabricacao, vb?.data_validade || b.dataValidade, b.dataRecebimento][indice - 4] : b[propriedadesOrdenacao[indice]];
       return String(valorA ?? '').localeCompare(String(valorB ?? ''),'pt-BR',{numeric:true,sensitivity:'base'}) * direcao;
     });
   }
@@ -767,7 +762,9 @@ function renderizarTabela() {
     if (!produto.encontrado) celulaDescricao.classList.add('item-nao-encontrado');
     const celulaSenha = document.createElement('td');
     celulaSenha.textContent = produto.senha || '';
-    linha.append(celulaCodigo, celulaDescricao, celulaSenha);
+    const celulaFornecedor = document.createElement('td');
+    celulaFornecedor.textContent = produto.descricaoFornecedor || '';
+    linha.append(celulaCodigo, celulaDescricao, celulaSenha, celulaFornecedor);
 
     const valores = [
       salvo?.norma || produto.norma, salvo?.altura || produto.altura,
@@ -865,8 +862,8 @@ function abrirMenuFiltroExcel(indice, botao) {
   if (menuFiltroAberto === indice) { fecharMenuFiltroExcel(); return; }
   fecharMenuFiltroExcel();
   menuFiltroAberto = indice;
-  const nomes = ['COD PRODUTO','DESC PRODUTO','SENHA','NORMA','ALTURA','LARGURA','PROFUNDIDADE','PESO','DATA FABRICAÇÃO','DATA VALIDADE','DATA RECEBIMENTO'];
-  const propriedades = ['codigo','descricao','senha','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
+  const nomes = ['COD PRODUTO','DESC PRODUTO','SENHA','FORNECEDOR','NORMA','ALTURA','LARGURA','PROFUNDIDADE','PESO','DATA FABRICAÇÃO','DATA VALIDADE','DATA RECEBIMENTO'];
+  const propriedades = ['codigo','descricao','senha','descricaoFornecedor','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
   const valores = [...new Set(produtosSemNormaAtual.map((p) => {
     const salvo = mapaNormasSalvas.get(normalizar(String(p.codigo || '').trim()));
     const camposSalvos = { norma: salvo?.norma, altura: salvo?.altura, largura: salvo?.largura, profundidade: salvo?.profundidade, peso: salvo?.peso, dataFabricacao: salvo?.data_fabricacao, dataValidade: salvo?.data_validade };
@@ -908,13 +905,11 @@ document.addEventListener('click',(evento)=>{ if(menuFiltroAberto!==null && !eve
 document.addEventListener('keydown',(evento)=>{ if(evento.key==='Escape') fecharMenuFiltroExcel(); });
 
 // Ao mudar as caixas de seleção, a tabela é recarregada com o filtro
-selFornecedor.addEventListener('change', renderizarTabela);
 if (btnLimparFiltrosColunas) {
   btnLimparFiltrosColunas.addEventListener('click', () => {
     filtrosExcelSelecionados.clear();
     ordenacaoFiltroExcel = null;
     fecharMenuFiltroExcel();
-    selFornecedor.value = '';
     renderizarTabela();
   });
 }
@@ -959,7 +954,6 @@ function executarVerificacao() {
 
   const resultado = window.Cruzamento.cruzarProdutos(produtosArquivo, cadastroParaCruzamento);
   produtosSemNormaAtual = resultado.produtos;
-  preencherSelecao(selFornecedor, produtosSemNormaAtual.map((p) => p.descricaoFornecedor));
   resultadoInfo.textContent = `${produtosSemNormaAtual.length} produto(s) da Programação de Entregas processado(s). ${produtosSemNormaAtual.filter((p) => p.encontrado).length} encontrado(s); ${produtosSemNormaAtual.filter((p) => !p.encontrado).length} não encontrado(s).`;
   if (resultado.duplicidades.length) {
     resultadoInfo.textContent += ` ${resultado.duplicidades.length} duplicidade(s) no CadastroLogistico; primeira ocorrência preservada.`;
