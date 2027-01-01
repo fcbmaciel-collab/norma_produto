@@ -1,17 +1,9 @@
 // ===== Página do cliente: "Norma do Produto" =====
-// Caixas de seleção "Numero da Carga" e "Fornecedor" carregadas com os
-// valores distintos do servidor (mesmo comportamento das caixas do admin:
-// primeira opção "Todos", sem repetição e preservando a seleção anterior).
-// A tabela mostra os produtos sem norma filtrados pelas duas caixas
-// (filtro combinado), e clicar em um item abre a janela
-// "Nova norma do Produto".
+// Filtros de Fornecedor e SENHA são carregados a partir dos produtos enviados.
+// Clicar em um item abre a janela "Nova norma do Produto".
 
-const selCargas = document.getElementById('selCargas');
 const selFornecedor = document.getElementById('selFornecedor');
 const selSenha = document.getElementById('selSenha');
-const btnImprimir = document.getElementById('btnImprimir');
-const areaImpressao = document.getElementById('areaImpressao');
-const corpoImpressao = document.getElementById('corpoImpressao');
 const msgCargas = document.getElementById('msgCargas');
 const btnAtualizar = document.getElementById('btnAtualizar');
 const corpoTabela = document.getElementById('corpoTabela');
@@ -64,36 +56,11 @@ function preencherSelecao(seletor, valores) {
 
 async function carregarDados() {
   try {
-    const [respostaCargas, respostaFornecedores] = await Promise.all([
-      fetch('/api/cargas'),
-      fetch('/api/fornecedores'),
-    ]);
-    const resultadoCargas = await respostaCargas.json();
+    const respostaFornecedores = await fetch('/api/fornecedores');
     const resultadoFornecedores = await respostaFornecedores.json();
+    if (!resultadoFornecedores.ok) throw new Error('Não foi possível carregar fornecedores.');
 
-    if (!resultadoCargas.ok) throw new Error();
-
-    const cargas = resultadoCargas.cargas || [];
-    const fornecedores = resultadoFornecedores.ok
-      ? resultadoFornecedores.fornecedores || []
-      : [];
-
-    // Caixa "Numero da Carga"
-    if (cargas.length === 0) {
-      selCargas.innerHTML = '';
-      const opcao = document.createElement('option');
-      opcao.value = '';
-      opcao.textContent = 'Sem cargas no momento';
-      opcao.disabled = true;
-      opcao.selected = true;
-      selCargas.appendChild(opcao);
-      selCargas.disabled = true;
-    } else {
-      selCargas.disabled = false;
-      preencherSelecao(selCargas, cargas);
-    }
-
-    // Caixa "Fornecedor" (mesmo comportamento)
+    const fornecedores = resultadoFornecedores.fornecedores || [];
     if (fornecedores.length === 0) {
       selFornecedor.innerHTML = '';
       const opcao = document.createElement('option');
@@ -108,16 +75,12 @@ async function carregarDados() {
       preencherSelecao(selFornecedor, fornecedores);
     }
 
-    msgCargas.textContent =
-      cargas.length === 0
-        ? 'Sem cargas no momento'
-        : `${cargas.length} carga(s) e ${fornecedores.length} fornecedor(es) disponível(is).`;
-
-    carregarTabela();
+    msgCargas.textContent = `${fornecedores.length} fornecedor(es) disponível(is).`;
+    await carregarTabela();
   } catch (erro) {
     msgCargas.textContent = '❌ Não foi possível conectar ao servidor.';
-    selCargas.disabled = true;
     selFornecedor.disabled = true;
+    selSenha.disabled = true;
     limparTabela('Não foi possível conectar ao servidor.');
   }
 }
@@ -141,16 +104,14 @@ async function carregarTabela() {
       limparTabela('A visualização dos produtos está temporariamente indisponível.');
       return;
     }
-    const carga = selCargas.value;
     const fornecedor = selFornecedor.value;
     const senha = selSenha.value;
 
     // Filtro combinado (mesma lógica da página do admin)
     const filtrados = todos.filter((produto) => {
-      const okCarga = !carga || (produto.carga || '') === carga;
       const okFornecedor = !fornecedor || (produto.fornecedor || '') === fornecedor;
       const okSenha = !senha || String(produto.senha || '') === senha;
-      return okCarga && okFornecedor && okSenha;
+      return okFornecedor && okSenha;
     });
 
     renderizarTabela(filtrados);
@@ -167,11 +128,8 @@ function renderizarTabela(produtos) {
     return;
   }
 
-  const carga = selCargas.value;
   const fornecedor = selFornecedor.value;
-  msgTabela.textContent = `${produtos.length} produto(s) sem norma${
-    carga ? ` da carga ${carga}` : ''
-  }${fornecedor ? ` do fornecedor ${fornecedor}` : ''}${selSenha.value ? ` da senha ${selSenha.value}` : ''}. Clique em um item para informar a norma.`;
+  msgTabela.textContent = `${produtos.length} produto(s) sem norma${fornecedor ? ` do fornecedor ${fornecedor}` : ''}${selSenha.value ? ` da senha ${selSenha.value}` : ''}. Clique em um item para informar a norma.`;
 
   produtos.forEach((produto) => {
     const linha = document.createElement('tr');
@@ -290,43 +248,7 @@ document.addEventListener('keydown', (evento) => {
 });
 
 
-async function imprimirNormasCadastradas() {
-  btnImprimir.disabled = true;
-  try {
-    const resposta = await fetch('/api/normas/relatorio');
-    const resultado = await resposta.json();
-    if (!resposta.ok || !resultado.ok) throw new Error('Não foi possível gerar o relatório.');
-    corpoImpressao.textContent = '';
-    (resultado.dados || []).forEach((produto) => {
-      const linha = document.createElement('tr');
-      [produto.seqproduto, produto.descricao, produto.senha, produto.norma,
-        produto.altura, produto.largura, produto.profundidade, produto.peso,
-        produto.data_fabricacao, produto.data_validade].forEach((valor) => {
-        const celula = document.createElement('td');
-        celula.textContent = valor == null ? '' : String(valor);
-        linha.appendChild(celula);
-      });
-      corpoImpressao.appendChild(linha);
-    });
-    if (!corpoImpressao.children.length) {
-      msgTabela.textContent = 'Ainda não existem normas cadastradas para impressão.';
-      return;
-    }
-    document.getElementById('dataRelatorio').textContent =
-      'Emitido em ' + new Date().toLocaleString('pt-BR');
-    areaImpressao.hidden = false;
-    window.print();
-    areaImpressao.hidden = true;
-  } catch (erro) {
-    msgTabela.textContent = erro.message || 'Falha ao gerar relatório.';
-  } finally {
-    btnImprimir.disabled = false;
-  }
-}
-btnImprimir.addEventListener('click', imprimirNormasCadastradas);
-
 // ===== Inicialização =====
-selCargas.addEventListener('change', carregarTabela);
 selFornecedor.addEventListener('change', carregarTabela);
 selSenha.addEventListener('change', carregarTabela);
 btnAtualizar.addEventListener('click', carregarDados);
