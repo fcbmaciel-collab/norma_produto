@@ -18,14 +18,16 @@ test('preserva a SENHA da programação como texto, inclusive zeros à esquerda'
   assert.equal(r.senha, '000847');
 });
 
-test('preserva SENHA em linhas não encontradas e em ocorrências repetidas', () => {
+test('deduplica COD PRODUTO independentemente da SENHA e preserva a primeira ocorrência', () => {
   const r = cruzarProdutos([
     item('404', { senha: '0001' }),
-    item('123', { senha: '0002' }),
-    item('123', { senha: '0003' }),
+    item('123', { senha: '0002', carga: 'C1' }),
+    item('123', { senha: '9999', carga: 'C2' }),
+    item('456', { senha: '0003' }),
   ], [cadastro('123')]).produtos;
+  assert.deepEqual(r.map((p) => p.codigo), ['404', '123', '456']);
   assert.deepEqual(r.map((p) => p.senha), ['0001', '0002', '0003']);
-  assert.notEqual(r[1], r[2]);
+  assert.equal(r[1].carga, 'C1');
 });
 
 test('norma especial quando lastro e altura do palete são 1', () => {
