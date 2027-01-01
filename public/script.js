@@ -38,7 +38,7 @@ const btnSair = document.getElementById('btnSair');
 if (btnSair) {
   btnSair.addEventListener('click', async () => {
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await fetch('/api/auth/logout', { method: 'POST', headers: { 'x-csrf-token': window.tokenCSRF || '' } });
     } catch (erro) {
       // mesmo sem servidor, encerra a sessão local redirecionando
     }
