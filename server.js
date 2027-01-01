@@ -302,8 +302,9 @@ function auditar(acao, ip, detalhe) {
 }
 
 function senhaCorreta(senha) {
-  if (!ADMIN_ATIVO) return false;
-  return comparacaoSegura(crypto.scryptSync(String(senha), SENHA_SALT, 64), SENHA_HASH);
+  const valor = String(senha);
+  if (!ADMIN_ATIVO || valor.length === 0 || valor.length > 200) return false;
+  return comparacaoSegura(crypto.scryptSync(valor, SENHA_SALT, 64), SENHA_HASH);
 }
 
 // Sessão válida a partir do cookie? (com renovação deslizante de 12 h)
