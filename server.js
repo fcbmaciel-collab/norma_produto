@@ -8,6 +8,7 @@
 // =========================================================
 
 const http = require('node:http');
+const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -256,11 +257,21 @@ const TIPOS = {
 
 // ===== Utilitários de segurança =====
 
-// IP do cliente (x-forwarded-for quando atrás de proxy, ex.: Render)
+// IP de origem para rate limiting e auditoria.
+// Por padrão, confia somente na conexão TCP direta. Em hospedagens atrás
+// de proxy, habilite CONFIAR_X_FORWARDED_FOR=1 apenas se o proxy de borda
+// sobrescrever/anexar o IP real de forma documentada e o origin não puder
+// ser acessado contornando esse proxy. Nesse modo, usa o último IP válido
+// da cadeia, evitando aceitar um valor arbitrário inserido à esquerda.
 function ipCliente(req) {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.length > 0) return xff.split(',')[0].trim().slice(0, 100);
-  return String(req.socket.remoteAddress || 'desconhecido').slice(0, 100);
+  const remoto = String(req.socket.remoteAddress || 'desconhecido');
+  if (process.env.CONFIAR_X_FORWARDED_FOR !== '1') return remoto.slice(0, 100);
+
+  const cabecalhos = req.headers['x-forwarded-for'];
+  if (typeof cabecalhos !== 'string' || cabecalhos.length > 1000) return remoto.slice(0, 100);
+  const ips = cabecalhos.split(',').map((ip) => ip.trim()).filter((ip) => net.isIP(ip));
+  if (ips.length === 0) return remoto.slice(0, 100);
+  return ips[ips.length - 1].slice(0, 100);
 }
 
 function cookiesDaReq(req) {
