@@ -408,6 +408,16 @@ function sessaoClienteDaReq(req) {
   db.prepare("UPDATE sessoes_cliente SET expira_em=datetime('now','localtime','+12 hours') WHERE token_hash=?").run(hash);
   return {tokenHash:hash,csrfTokenHash:row.csrf_token,usuarioId:Number(row.id),registro:row.registro};
 }
+// Exige uma sessão ativa de cliente antes de permitir operações do cliente.
+function exigirCliente(req, res) {
+  const cliente = sessaoClienteDaReq(req);
+  if (!cliente) {
+    enviarJSON(res, 401, { ok: false, erro: 'Sessão inválida ou expirada. Identifique-se novamente.' });
+    return null;
+  }
+  return cliente;
+}
+
 function definirCookieCliente(res,req,token,maxAge) {
   const parts=[COOKIE_SESSAO_CLIENTE+'='+token,'Path=/','HttpOnly','SameSite=Strict','Max-Age='+maxAge];
   if(req.headers['x-forwarded-proto']==='https'||process.env.FORCAR_HTTPS==='1')parts.push('Secure');
