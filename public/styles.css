@@ -891,3 +891,56 @@ body {
 @media (max-width:640px) {
   .acoes-envio-produtos { align-items:stretch; flex-direction:column; }
 }
+
+
+/* ===== Tabelas compactas: somente admin e cliente ===== */
+#tabelaResultado th, #tabelaResultado td,
+.tabela-cliente-compacta th, .tabela-cliente-compacta td {
+  padding: 7px 10px;
+  font-size: 0.82rem;
+}
+#tabelaResultado th, .tabela-cliente-compacta th {
+  font-size: 0.72rem;
+}
+.acoes-administrativas, .acoes-cliente {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+.card-botao.perigo {
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%);
+  box-shadow: 0 2px 12px rgba(220, 38, 38, .25);
+}
+.area-impressao { display: none; }
+@media print {
+  @page { size: landscape; margin: 10mm; }
+  body { display: block !important; background: #fff !important; color: #000 !important; }
+  body > *:not(main) { display: none !important; }
+  main.container > *:not(#areaImpressao) { display: none !important; }
+  #areaImpressao, #areaImpressao[hidden] {
+    display: block !important;
+    color: #000 !important;
+    background: #fff !important;
+  }
+  #areaImpressao h1 { font-size: 18pt; margin-bottom: 6mm; }
+  #areaImpressao p { font-size: 9pt; margin-bottom: 5mm; }
+  #areaImpressao table { width: 100%; border-collapse: collapse; font-size: 7pt; }
+  #areaImpressao th, #areaImpressao td {
+    color: #000 !important;
+    background: #fff !important;
+    border: 1px solid #777 !important;
+    padding: 4px 5px !important;
+    white-space: normal !important;
+  }
+  #areaImpressao th { font-weight: 700; }
+}
+@media (max-width: 640px) {
+  .acoes-administrativas, .acoes-cliente { flex-direction: column; align-items: stretch; }
+  #tabelaResultado th, #tabelaResultado td,
+  .tabela-cliente-compacta th, .tabela-cliente-compacta td {
+    padding: 6px 8px;
+    font-size: .78rem;
+  }
+}
