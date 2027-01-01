@@ -23,28 +23,21 @@
 
     <section class="filtros">
       <div class="campo-selecao">
-        <span class="legenda">Numero da Carga</span>
-        <select id="selCargas"></select>
-        <button class="card-botao" id="btnAtualizar" title="Atualizar lista">🔄</button>
-      </div>
-      <div class="campo-selecao">
         <span class="legenda">Fornecedor</span>
         <select id="selFornecedor"></select>
+        <button class="card-botao" id="btnAtualizar" title="Atualizar lista" type="button">🔄</button>
       </div>
       <div class="campo-selecao">
         <span class="legenda">Senha</span>
         <select id="selSenha"></select>
       </div>
     </section>
-    <div class="acoes-cliente">
-      <button class="card-botao" id="btnImprimir" type="button">🖨️ Imprimir normas cadastradas</button>
-    </div>
     <p class="resultado-info" id="msgCargas" style="text-align: center; max-width: 560px; margin: 0 auto 24px;"></p>
 
-    <!-- Tabela de produtos sem norma da carga selecionada -->
+    <!-- Tabela de produtos sem norma -->
     <section class="resultado-area">
       <h3 class="resultado-titulo">Produtos sem norma</h3>
-      <p class="resultado-info" id="msgTabela">Selecione um numero da carga na caixa acima para carregar a tabela.</p>
+      <p class="resultado-info" id="msgTabela">Os produtos disponíveis serão exibidos abaixo.</p>
       <div class="tabela-wrapper">
         <table class="tabela tabela-cliente-compacta">
           <thead>
@@ -63,14 +56,6 @@
           <tbody id="corpoTabela"></tbody>
         </table>
       </div>
-    </section>
-    <section id="areaImpressao" class="area-impressao" hidden>
-      <h1>Relatório de Normas Cadastradas</h1>
-      <p id="dataRelatorio"></p>
-      <table class="tabela">
-        <thead><tr><th>COD PRODUTO</th><th>DESC PRODUTO</th><th>SENHA</th><th>NORMA</th><th>ALTURA</th><th>LARGURA</th><th>PROFUNDIDADE</th><th>PESO</th><th>DATA FABRICAÇÃO</th><th>DATA VALIDADE</th></tr></thead>
-        <tbody id="corpoImpressao"></tbody>
-      </table>
     </section>
 
   </main>
