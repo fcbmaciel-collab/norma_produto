@@ -119,6 +119,12 @@ db.exec(`
     ip TEXT,
     detalhe TEXT
   );
+
+  CREATE TABLE IF NOT EXISTS rate_limits (
+    chave TEXT PRIMARY KEY,
+    contador INTEGER NOT NULL,
+    expira_em INTEGER NOT NULL
+  );
 `);
 
 db.exec(`CREATE TABLE IF NOT EXISTS usuarios_cliente (id INTEGER PRIMARY KEY AUTOINCREMENT, registro TEXT NOT NULL UNIQUE COLLATE NOCASE, ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0,1)), criado_em TEXT DEFAULT (datetime('now','localtime')), atualizado_em TEXT DEFAULT (datetime('now','localtime'))); CREATE TABLE IF NOT EXISTS sessoes_cliente (token_hash TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios_cliente(id) ON DELETE CASCADE, csrf_token TEXT NOT NULL, criado_em TEXT DEFAULT (datetime('now','localtime')), expira_em TEXT NOT NULL);`);
@@ -276,17 +282,29 @@ function comparacaoSegura(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-// Rate limiting simples em memória (por chave, ex.: IP)
-const limites = new Map();
+// Rate limiting persistente no SQLite. O UPSERT é atômico e funciona
+// também quando mais de uma requisição chega quase simultaneamente.
+const stmtRateLimit = db.prepare(`
+  INSERT INTO rate_limits (chave, contador, expira_em)
+  VALUES (?, 1, unixepoch() + ?)
+  ON CONFLICT(chave) DO UPDATE SET
+    contador = CASE
+      WHEN rate_limits.expira_em <= unixepoch() THEN 1
+      ELSE rate_limits.contador + 1
+    END,
+    expira_em = CASE
+      WHEN rate_limits.expira_em <= unixepoch() THEN unixepoch() + excluded.expira_em - (unixepoch() - 0)
+      ELSE rate_limits.expira_em
+    END
+  RETURNING contador
+`);
 function excedeuLimite(chave, maximo, janelaMs) {
-  const agora = Date.now();
-  const registro = limites.get(chave);
-  if (!registro || agora > registro.resetEm) {
-    limites.set(chave, { count: 1, resetEm: agora + janelaMs });
-    return false;
-  }
-  registro.count += 1;
-  return registro.count > maximo;
+  const janelaSegundos = Math.max(1, Math.ceil(janelaMs / 1000));
+  const registro = stmtRateLimit.get(String(chave).slice(0, 200), janelaSegundos);
+  return Number(registro.contador) > maximo;
+}
+function limparRateLimitsExpirados() {
+  db.prepare('DELETE FROM rate_limits WHERE expira_em <= unixepoch()').run();
 }
 
 // Sanitização/validação de texto vindo do cliente:
@@ -797,10 +815,16 @@ function servirArquivo(res, nomeArquivo) {
   res.end(conteudo);
 }
 
-// Limpa sessões expiradas ao iniciar e a cada 10 minutos
-try { stmtsSeguranca.limparExpiradas.run(); } catch (e) { /* ignora */ }
+// Limpa sessões e limites expirados ao iniciar e a cada 10 minutos
+try {
+  stmtsSeguranca.limparExpiradas.run();
+  limparRateLimitsExpirados();
+} catch (e) { /* ignora */ }
 setInterval(() => {
-  try { stmtsSeguranca.limparExpiradas.run(); } catch (e) { /* ignora */ }
+  try {
+    stmtsSeguranca.limparExpiradas.run();
+    limparRateLimitsExpirados();
+  } catch (e) { /* ignora */ }
 }, 10 * 60 * 1000);
 
 servidor.listen(PORTA, '0.0.0.0', () => {
