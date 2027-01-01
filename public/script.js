@@ -46,7 +46,85 @@ if (btnSair) {
   });
 }
 
+
 obterTokenCSRF();
+
+// ===== Controles administrativos da página do cliente =====
+const btnVisibilidadeCliente = document.getElementById('btnVisibilidadeCliente');
+const btnLimparHistorico = document.getElementById('btnLimparHistorico');
+const statusAdministracao = document.getElementById('statusAdministracao');
+let clienteVisivel = true;
+
+async function atualizarEstadoVisibilidade() {
+  try {
+    const resposta = await fetch('/api/produtos');
+    const dados = await resposta.json();
+    if (!resposta.ok || !dados.ok) throw new Error();
+    clienteVisivel = dados.cliente_visivel !== false;
+    btnVisibilidadeCliente.textContent = clienteVisivel
+      ? '🙈 Limpar visualização do cliente'
+      : '👁️ Restaurar visualização do cliente';
+  } catch (erro) {
+    btnVisibilidadeCliente.textContent = 'Estado da visualização indisponível';
+    btnVisibilidadeCliente.disabled = true;
+  }
+}
+
+btnVisibilidadeCliente.addEventListener('click', async () => {
+  btnVisibilidadeCliente.disabled = true;
+  try {
+    await obterTokenCSRF();
+    const resposta = await fetch('/api/admin/cliente/visibilidade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-csrf-token': window.tokenCSRF || '' },
+      body: JSON.stringify({ visivel: !clienteVisivel }),
+    });
+    const dados = await resposta.json();
+    if (!resposta.ok || !dados.ok) throw new Error(dados.erro || 'Não foi possível alterar a visualização.');
+    clienteVisivel = dados.visivel;
+    statusAdministracao.textContent = clienteVisivel
+      ? 'A visualização do cliente foi restaurada. Os dados foram preservados.'
+      : 'A tabela do cliente foi ocultada. Nenhum dado foi apagado.';
+    await atualizarEstadoVisibilidade();
+  } catch (erro) {
+    statusAdministracao.textContent = erro.message || 'Falha ao alterar a visualização.';
+  } finally {
+    btnVisibilidadeCliente.disabled = false;
+  }
+});
+
+btnLimparHistorico.addEventListener('click', async () => {
+  if (!window.confirm('ATENÇÃO: esta ação apagará produtos enviados, normas cadastradas e solicitações. A auditoria será preservada. Deseja continuar?')) return;
+  const senha = window.prompt('Digite a senha administrativa para confirmar a limpeza definitiva:');
+  if (senha === null) return;
+  if (!senha) {
+    statusAdministracao.textContent = 'A senha é obrigatória.';
+    return;
+  }
+  btnLimparHistorico.disabled = true;
+  try {
+    await obterTokenCSRF();
+    const resposta = await fetch('/api/admin/limpar-historico', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-csrf-token': window.tokenCSRF || '' },
+      body: JSON.stringify({ senha }),
+    });
+    const dados = await resposta.json();
+    if (!resposta.ok || !dados.ok) throw new Error(dados.erro || 'Não foi possível limpar o histórico.');
+    statusAdministracao.textContent =
+      'Histórico limpo: ' + dados.removidos.produtos + ' produto(s), ' +
+      dados.removidos.normas + ' norma(s) e ' + dados.removidos.solicitacoes +
+      ' solicitação(ões). A auditoria foi preservada.';
+    await atualizarEstadoVisibilidade();
+    await atualizarNormasSalvas();
+  } catch (erro) {
+    statusAdministracao.textContent = erro.message || 'Falha ao limpar o histórico.';
+  } finally {
+    btnLimparHistorico.disabled = false;
+  }
+});
+atualizarEstadoVisibilidade();
+
 
 // ===== Estado dos arquivos =====
 let mapaNormas = new Map(); // chave: SEQPRODUTO -> valor: campo NORMA (ou '' se não houver)
