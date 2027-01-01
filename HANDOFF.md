@@ -336,3 +336,9 @@ npm test              # testes do módulo de importação (node --test)
 - A coluna FORNECEDOR possui filtro e ordenação no menu de coluna, integrado ao mecanismo de filtros múltiplos da tabela. Os índices das colunas seguintes foram atualizados.
 - A página do cliente mantém o filtro geral Fornecedor, alimentado pelos valores enviados ao servidor.
 - Alterações na branch implementacao-cruzamento-filtros. Ainda pendente execução dos testes e validação visual pelo usuário.
+
+## 4.10 Ordem das colunas administrativas (01/01/2027)
+
+- A tabela principal da administração agora apresenta, após a coluna de seleção, SENHA, FORNECEDOR, COD PRODUTO e DESC PRODUTO, nessa ordem.
+- Os filtros e a ordenação das colunas foram reindexados para refletir a nova posição; NORMA e os campos seguintes mantêm a ordem e seus índices atualizados.
+- As células são renderizadas na mesma ordem dos cabeçalhos. A SENHA continua como texto, preservando zeros à esquerda.
