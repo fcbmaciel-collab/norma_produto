@@ -258,6 +258,13 @@ async function iniciarSessaoCliente() {
   return true;
 }
 
+const btnSairCliente = document.getElementById('btnSairCliente');
+if (btnSairCliente) btnSairCliente.addEventListener('click', async () => {
+  btnSairCliente.disabled = true;
+  try { await fetch('/api/cliente/auth/logout', { method: 'POST', headers: { 'x-csrf-token': tokenCSRFCliente } }); }
+  finally { window.location.replace('/'); }
+});
+
 // ===== Inicialização =====
 selFornecedor.addEventListener('change', carregarTabela);
 selSenha.addEventListener('change', carregarTabela);
