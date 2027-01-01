@@ -182,7 +182,6 @@ const textoProdutos = document.querySelector('#btnProdutos').previousElementSibl
 const resultadoInfo = document.getElementById('resultadoInfo');
 const statusSinc = document.getElementById('statusSinc');
 const corpoTabela = document.getElementById('corpoTabela');
-const selCarga = document.getElementById('selCarga');
 const selFornecedor = document.getElementById('selFornecedor');
 const botoesFiltroExcel = Array.from(document.querySelectorAll('.botao-filtro-excel'));
 const filtrosExcelSelecionados = new Map();
@@ -291,7 +290,6 @@ function invalidarResultadoVerificacao(mensagem) {
   produtosSelecionadosEnvio.clear();
   corpoTabela.innerHTML = '';
   resultadoInfo.textContent = mensagem;
-  if (selCarga) preencherSelecao(selCarga, []);
   if (selFornecedor) preencherSelecao(selFornecedor, []);
   if (statusSinc) statusSinc.textContent = '';
   const botao = document.getElementById('btnExecutarVerificacao');
@@ -707,14 +705,12 @@ function renderizarTabela() {
     return;
   }
 
-  const cargaSelecionada = selCarga.value;
   const fornecedorSelecionado = selFornecedor.value;
   const filtrosAtivos = Array.from({ length: 11 }, (_, indice) => filtrosExcelSelecionados.get(indice) || new Set());
 
   const filtrados = produtosSemNormaAtual.filter((produto) => {
-    const okCarga = !cargaSelecionada || produto.carga === cargaSelecionada;
     const okFornecedor = !fornecedorSelecionado || produto.descricaoFornecedor === fornecedorSelecionado;
-    if (!okCarga || !okFornecedor) return false;
+    if (!okFornecedor) return false;
     const salvo = mapaNormasSalvas.get(normalizar(String(produto.codigo || '').trim()));
     const valoresColunas = [produto.codigo, produto.descricao, produto.senha,
       salvo?.norma || produto.norma, salvo?.altura || produto.altura,
@@ -726,11 +722,11 @@ function renderizarTabela() {
   });
 
   const quantidadeFiltrosColunas = filtrosAtivos.reduce((total, criterios) => total + criterios.size, 0);
-  const temFiltro = cargaSelecionada || fornecedorSelecionado || quantidadeFiltrosColunas > 0;
+  const temFiltro = fornecedorSelecionado || quantidadeFiltrosColunas > 0;
   if (statusFiltrosColunas) statusFiltrosColunas.textContent = quantidadeFiltrosColunas ? `${quantidadeFiltrosColunas} valor(es) selecionado(s) em filtros ativos.` : 'Abra a seta de cada coluna para pesquisar, selecionar vários valores e ordenar.';
   botoesFiltroExcel.forEach((botao) => { const ativo = (filtrosExcelSelecionados.get(Number(botao.dataset.coluna))?.size || 0) > 0; botao.classList.toggle('ativo', ativo); botao.setAttribute('aria-expanded', String(menuFiltroAberto === Number(botao.dataset.coluna))); });
   resultadoInfo.textContent = temFiltro
-    ? `🔍 ${filtrados.length} produto(s) exibido(s)${cargaSelecionada ? ` da carga ${cargaSelecionada}` : ''}${fornecedorSelecionado ? ` do fornecedor ${fornecedorSelecionado}` : ''}.`
+    ? `🔍 ${filtrados.length} produto(s) exibido(s)${fornecedorSelecionado ? ` do fornecedor ${fornecedorSelecionado}` : ''}.`
     : `🔎 ${filtrados.length} produto(s) exibido(s) da Programação de Entregas.`;
 
   if (ordenacaoFiltroExcel) {
@@ -912,14 +908,12 @@ document.addEventListener('click',(evento)=>{ if(menuFiltroAberto!==null && !eve
 document.addEventListener('keydown',(evento)=>{ if(evento.key==='Escape') fecharMenuFiltroExcel(); });
 
 // Ao mudar as caixas de seleção, a tabela é recarregada com o filtro
-selCarga.addEventListener('change', renderizarTabela);
 selFornecedor.addEventListener('change', renderizarTabela);
 if (btnLimparFiltrosColunas) {
   btnLimparFiltrosColunas.addEventListener('click', () => {
     filtrosExcelSelecionados.clear();
     ordenacaoFiltroExcel = null;
     fecharMenuFiltroExcel();
-    selCarga.value = '';
     selFornecedor.value = '';
     renderizarTabela();
   });
@@ -965,7 +959,6 @@ function executarVerificacao() {
 
   const resultado = window.Cruzamento.cruzarProdutos(produtosArquivo, cadastroParaCruzamento);
   produtosSemNormaAtual = resultado.produtos;
-  preencherSelecao(selCarga, produtosSemNormaAtual.map((p) => p.carga));
   preencherSelecao(selFornecedor, produtosSemNormaAtual.map((p) => p.descricaoFornecedor));
   resultadoInfo.textContent = `${produtosSemNormaAtual.length} produto(s) da Programação de Entregas processado(s). ${produtosSemNormaAtual.filter((p) => p.encontrado).length} encontrado(s); ${produtosSemNormaAtual.filter((p) => !p.encontrado).length} não encontrado(s).`;
   if (resultado.duplicidades.length) {
