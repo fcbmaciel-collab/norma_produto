@@ -196,6 +196,7 @@ const stmts = {
       SELECT MAX(id) FROM normas WHERE normas.seqproduto = p.seqproduto
     )
     WHERE p.carga = ?
+      AND p.id = (SELECT MIN(p2.id) FROM produtos_sem_norma p2 WHERE p2.seqproduto = p.seqproduto)
     ORDER BY p.seqproduto
   `),
   // Todos os produtos sem norma, com a norma mais recente salva (se houver)
@@ -207,6 +208,7 @@ const stmts = {
     LEFT JOIN normas n ON n.id = (
       SELECT MAX(id) FROM normas WHERE normas.seqproduto = p.seqproduto
     )
+    WHERE p.id = (SELECT MIN(p2.id) FROM produtos_sem_norma p2 WHERE p2.seqproduto = p.seqproduto)
     ORDER BY p.seqproduto
   `),
 };
@@ -436,9 +438,11 @@ const servidor = http.createServer(async (req, res) => {
       db.exec('BEGIN');
       try {
         stmts.limparProdutos.run();
+        const codigosInseridos = new Set();
         for (const p of produtos) {
           const seq = String(p.seqproduto || '').trim();
-          if (!seq) continue;
+          if (!seq || codigosInseridos.has(seq)) continue;
+          codigosInseridos.add(seq);
           stmts.inserirProduto.run(
             seq,
             texto(p.descricao, 500),
