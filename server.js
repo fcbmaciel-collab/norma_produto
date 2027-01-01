@@ -130,6 +130,29 @@ db.exec(`
 
 db.exec(`CREATE TABLE IF NOT EXISTS usuarios_cliente (id INTEGER PRIMARY KEY AUTOINCREMENT, registro TEXT NOT NULL UNIQUE COLLATE NOCASE, ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0,1)), criado_em TEXT DEFAULT (datetime('now','localtime')), atualizado_em TEXT DEFAULT (datetime('now','localtime'))); CREATE TABLE IF NOT EXISTS sessoes_cliente (token_hash TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios_cliente(id) ON DELETE CASCADE, csrf_token TEXT NOT NULL, criado_em TEXT DEFAULT (datetime('now','localtime')), expira_em TEXT NOT NULL);`);
 
+// SEG-04: migra uma única vez os tokens CSRF existentes para SHA-256.
+// A coluna mantém o nome legado csrf_token, mas passa a guardar somente o hash.
+const csrfMigracao = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'csrf_hash_migrado'").get();
+if (!csrfMigracao) {
+  const hashCSRF = (valor) => crypto.createHash('sha256').update(String(valor)).digest('hex');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const linha of db.prepare('SELECT token_hash, csrf_token FROM sessoes').all()) {
+      db.prepare('UPDATE sessoes SET csrf_token = ? WHERE token_hash = ?').run(hashCSRF(linha.csrf_token), linha.token_hash);
+    }
+    for (const linha of db.prepare('SELECT token_hash, csrf_token FROM sessoes_cliente').all()) {
+      db.prepare('UPDATE sessoes_cliente SET csrf_token = ? WHERE token_hash = ?').run(hashCSRF(linha.csrf_token), linha.token_hash);
+    }
+    db.prepare("INSERT INTO configuracoes (chave, valor) VALUES ('csrf_hash_migrado', '1')").run();
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+}
+
+const hashTokenCSRF = (valor) => crypto.createHash('sha256').update(String(valor)).digest('hex');
+
 const stmtsSeguranca = {
   criarSessao: db.prepare(
     `INSERT INTO sessoes (token_hash, csrf_token, expira_em)
@@ -348,7 +371,7 @@ function sessaoDaReq(req) {
   try { sessao = stmtsSeguranca.buscarSessao.get(tokenHash); } catch (e) { return null; }
   if (!sessao) return null;
   try { stmtsSeguranca.renovarSessao.run(tokenHash); } catch (e) { /* não bloqueia */ }
-  return { tokenHash, csrfToken: sessao.csrf_token };
+  return { tokenHash, csrfTokenHash: sessao.csrf_token };
 }
 
 // Porta de entrada das rotas administrativas:
@@ -369,7 +392,7 @@ function exigirAdmin(req, res) {
 // Proteção CSRF: escrita administrativa exige o token da sessão no header
 function exigirCSRF(req, res, sessao) {
   const token = req.headers['x-csrf-token'];
-  if (typeof token !== 'string' || !comparacaoSegura(token, sessao.csrfToken)) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || !comparacaoSegura(hashTokenCSRF(token), sessao.csrfTokenHash)) {
     enviarJSON(res, 403, { ok: false, erro: 'Token de segurança inválido. Recarregue a página (F5) e tente novamente.' });
     return false;
   }
@@ -383,7 +406,7 @@ function sessaoClienteDaReq(req) {
   const row = db.prepare("SELECT s.token_hash,s.csrf_token,u.id,u.registro FROM sessoes_cliente s JOIN usuarios_cliente u ON u.id=s.usuario_id WHERE s.token_hash=? AND s.expira_em>datetime('now','localtime') AND u.ativo=1").get(hash);
   if (!row) return null;
   db.prepare("UPDATE sessoes_cliente SET expira_em=datetime('now','localtime','+12 hours') WHERE token_hash=?").run(hash);
-  return {tokenHash:hash,csrfToken:row.csrf_token,usuarioId:Number(row.id),registro:row.registro};
+  return {tokenHash:hash,csrfTokenHash:row.csrf_token,usuarioId:Number(row.id),registro:row.registro};
 }
 function definirCookieCliente(res,req,token,maxAge) {
   const parts=[COOKIE_SESSAO_CLIENTE+'='+token,'Path=/','HttpOnly','SameSite=Strict','Max-Age='+maxAge];
@@ -424,10 +447,10 @@ const servidor = http.createServer(async (req, res) => {
       const usuario=db.prepare('SELECT id,registro FROM usuarios_cliente WHERE registro=? COLLATE NOCASE AND ativo=1').get(registro);
       if(!usuario){auditar('acesso_cliente_negado',ip,'registro '+registro);return enviarJSON(res,401,{ok:false,erro:'Registro não cadastrado ou bloqueado. Procure o administrador.'});}
       const token=crypto.randomBytes(32).toString('hex'), csrf=crypto.randomBytes(32).toString('hex'), hash=crypto.createHash('sha256').update(token).digest('hex');
-      db.prepare("INSERT INTO sessoes_cliente(token_hash,usuario_id,csrf_token,expira_em) VALUES(?,?,?,datetime('now','localtime','+12 hours'))").run(hash,usuario.id,csrf);
+      db.prepare("INSERT INTO sessoes_cliente(token_hash,usuario_id,csrf_token,expira_em) VALUES(?,?,?,datetime('now','localtime','+12 hours'))").run(hash,usuario.id,hashTokenCSRF(csrf));
       definirCookieCliente(res,req,token,43200); auditar('acesso_cliente_ok',ip,'registro '+registro); return enviarJSON(res,200,{ok:true});
     }
-    if(caminho==='/api/cliente/auth/status'&&req.method==='GET'){const x=sessaoClienteDaReq(req);return enviarJSON(res,200,{ok:true,autenticado:!!x,registro:x?x.registro:null,csrfToken:x?x.csrfToken:null});}
+    if(caminho==='/api/cliente/auth/status'&&req.method==='GET'){const x=sessaoClienteDaReq(req);if(!x)return enviarJSON(res,200,{ok:true,autenticado:false,registro:null,csrfToken:null});const csrf=crypto.randomBytes(32).toString('hex');db.prepare('UPDATE sessoes_cliente SET csrf_token=? WHERE token_hash=?').run(hashTokenCSRF(csrf),x.tokenHash);return enviarJSON(res,200,{ok:true,autenticado:true,registro:x.registro,csrfToken:csrf});}
     if(caminho==='/api/cliente/auth/logout'&&req.method==='POST'){const x=sessaoClienteDaReq(req);if(!x)return enviarJSON(res,401,{ok:false,erro:'Sessão inválida.'});if(!exigirCSRF(req,res,x))return;db.prepare('DELETE FROM sessoes_cliente WHERE token_hash=?').run(x.tokenHash);definirCookieCliente(res,req,'',0);return enviarJSON(res,200,{ok:true});}
     if(caminho==='/api/admin/usuarios-cliente'&&req.method==='GET'){const a=exigirAdmin(req,res);if(!a)return;return enviarJSON(res,200,{ok:true,usuarios:db.prepare('SELECT id,registro,ativo,criado_em FROM usuarios_cliente ORDER BY registro COLLATE NOCASE').all()});}
     if(caminho==='/api/admin/usuarios-cliente'&&req.method==='POST'){const a=exigirAdmin(req,res);if(!a)return;if(!exigirCSRF(req,res,a))return;const d=JSON.parse((await lerCorpo(req))||'{}'),registro=texto(d.registro,40);if(!/^[a-zA-Z0-9._/-]{2,40}$/.test(registro))return enviarJSON(res,400,{ok:false,erro:'Registro inválido (2 a 40 caracteres).'});try{const x=db.prepare('INSERT INTO usuarios_cliente(registro) VALUES(?)').run(registro);auditar('usuario_cliente_cadastrado',ipCliente(req),'registro '+registro);return enviarJSON(res,201,{ok:true,id:Number(x.lastInsertRowid)});}catch(e){if(String(e.message).includes('UNIQUE'))return enviarJSON(res,409,{ok:false,erro:'Esse registro já está cadastrado.'});throw e;}}
@@ -455,7 +478,7 @@ const servidor = http.createServer(async (req, res) => {
       const token = crypto.randomBytes(32).toString('hex');
       const csrfToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-      stmtsSeguranca.criarSessao.run(tokenHash, csrfToken);
+      stmtsSeguranca.criarSessao.run(tokenHash, hashTokenCSRF(csrfToken));
       auditar('login_ok', ip, '');
       definirCookieSessao(res, req, token, SESSAO_HORAS * 3600);
       return enviarJSON(res, 200, { ok: true, csrfToken });
@@ -476,12 +499,10 @@ const servidor = http.createServer(async (req, res) => {
     // entrega o token CSRF apenas para quem já tem sessão válida)
     if (caminho === '/api/auth/status' && req.method === 'GET') {
       const sessao = ADMIN_ATIVO ? sessaoDaReq(req) : null;
-      return enviarJSON(res, 200, {
-        ok: true,
-        configurado: ADMIN_ATIVO,
-        autenticado: !!sessao,
-        csrfToken: sessao ? sessao.csrfToken : null,
-      });
+      if (!sessao) return enviarJSON(res, 200, { ok: true, configurado: ADMIN_ATIVO, autenticado: false, csrfToken: null });
+      const csrfToken = crypto.randomBytes(32).toString('hex');
+      db.prepare('UPDATE sessoes SET csrf_token = ? WHERE token_hash = ?').run(hashTokenCSRF(csrfToken), sessao.tokenHash);
+      return enviarJSON(res, 200, { ok: true, configurado: ADMIN_ATIVO, autenticado: true, csrfToken });
     }
 
     // Auditoria (somente admin autenticado)
