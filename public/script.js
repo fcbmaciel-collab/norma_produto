@@ -123,7 +123,47 @@ btnLimparHistorico.addEventListener('click', async () => {
     btnLimparHistorico.disabled = false;
   }
 });
+
 atualizarEstadoVisibilidade();
+
+// ===== Impressão administrativa de todas as normas cadastradas =====
+const btnImprimirNormas = document.getElementById('btnImprimirNormas');
+const areaImpressao = document.getElementById('areaImpressao');
+const corpoImpressao = document.getElementById('corpoImpressao');
+
+btnImprimirNormas.addEventListener('click', async () => {
+  btnImprimirNormas.disabled = true;
+  try {
+    const resposta = await fetch('/api/normas/relatorio');
+    const resultado = await resposta.json();
+    if (!resposta.ok || !resultado.ok) throw new Error(resultado.erro || 'Não foi possível gerar o relatório.');
+    corpoImpressao.textContent = '';
+    (resultado.dados || []).forEach((produto) => {
+      const linha = document.createElement('tr');
+      [produto.seqproduto, produto.descricao, produto.senha, produto.norma,
+        produto.altura, produto.largura, produto.profundidade, produto.peso,
+        produto.data_fabricacao, produto.data_validade].forEach((valor) => {
+        const celula = document.createElement('td');
+        celula.textContent = valor == null ? '' : String(valor);
+        linha.appendChild(celula);
+      });
+      corpoImpressao.appendChild(linha);
+    });
+    if (!corpoImpressao.children.length) {
+      statusAdministracao.textContent = 'Ainda não existem normas cadastradas para impressão.';
+      return;
+    }
+    document.getElementById('dataRelatorio').textContent =
+      'Emitido em ' + new Date().toLocaleString('pt-BR');
+    areaImpressao.hidden = false;
+    window.print();
+    areaImpressao.hidden = true;
+  } catch (erro) {
+    statusAdministracao.textContent = erro.message || 'Falha ao gerar relatório.';
+  } finally {
+    btnImprimirNormas.disabled = false;
+  }
+});
 
 
 // ===== Estado dos arquivos =====
