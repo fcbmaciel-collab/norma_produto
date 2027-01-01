@@ -432,10 +432,11 @@ const servidor = http.createServer(async (req, res) => {
       return enviarJSON(res, 200, { ok: true, csrfToken });
     }
 
-    // Logout: encerra a sessão atual
+    // Logout: encerra a sessão atual (exige CSRF para impedir logout forçado)
     if (caminho === '/api/auth/logout' && req.method === 'POST') {
       const sessao = exigirAdmin(req, res);
       if (!sessao) return;
+      if (!exigirCSRF(req, res, sessao)) return;
       try { stmtsSeguranca.deletarSessao.run(sessao.tokenHash); } catch (e) { /* ignora */ }
       auditar('logout', ipCliente(req), '');
       definirCookieSessao(res, req, '', 0);
