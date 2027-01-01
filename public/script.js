@@ -707,7 +707,7 @@ function renderizarTabela() {
 
   const filtrados = produtosSemNormaAtual.filter((produto) => {
     const salvo = mapaNormasSalvas.get(normalizar(String(produto.codigo || '').trim()));
-    const valoresColunas = [produto.codigo, produto.descricao, produto.senha, produto.descricaoFornecedor,
+    const valoresColunas = [produto.senha, produto.descricaoFornecedor, produto.codigo, produto.descricao,
       salvo?.norma || produto.norma, salvo?.altura || produto.altura,
       salvo?.largura || produto.largura, salvo?.profundidade || produto.profundidade,
       salvo?.peso || produto.peso, salvo?.data_fabricacao || produto.dataFabricacao,
@@ -726,7 +726,7 @@ function renderizarTabela() {
 
   if (ordenacaoFiltroExcel) {
     const { indice, direcao } = ordenacaoFiltroExcel;
-    const propriedadesOrdenacao = ['codigo','descricao','senha','descricaoFornecedor','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
+    const propriedadesOrdenacao = ['senha','descricaoFornecedor','codigo','descricao','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
     filtrados.sort((a,b) => {
       const va = mapaNormasSalvas.get(normalizar(String(a.codigo || '').trim()));
       const vb = mapaNormasSalvas.get(normalizar(String(b.codigo || '').trim()));
@@ -755,16 +755,16 @@ function renderizarTabela() {
     celulaSelecao.appendChild(checkbox);
     linha.appendChild(celulaSelecao);
 
+    const celulaSenha = document.createElement('td');
+    celulaSenha.textContent = produto.senha || '';
+    const celulaFornecedor = document.createElement('td');
+    celulaFornecedor.textContent = produto.descricaoFornecedor || '';
     const celulaCodigo = document.createElement('td');
     celulaCodigo.textContent = produto.codigo;
     const celulaDescricao = document.createElement('td');
     celulaDescricao.textContent = produto.descricao;
     if (!produto.encontrado) celulaDescricao.classList.add('item-nao-encontrado');
-    const celulaSenha = document.createElement('td');
-    celulaSenha.textContent = produto.senha || '';
-    const celulaFornecedor = document.createElement('td');
-    celulaFornecedor.textContent = produto.descricaoFornecedor || '';
-    linha.append(celulaCodigo, celulaDescricao, celulaSenha, celulaFornecedor);
+    linha.append(celulaSenha, celulaFornecedor, celulaCodigo, celulaDescricao);
 
     const valores = [
       salvo?.norma || produto.norma, salvo?.altura || produto.altura,
@@ -862,8 +862,8 @@ function abrirMenuFiltroExcel(indice, botao) {
   if (menuFiltroAberto === indice) { fecharMenuFiltroExcel(); return; }
   fecharMenuFiltroExcel();
   menuFiltroAberto = indice;
-  const nomes = ['COD PRODUTO','DESC PRODUTO','SENHA','FORNECEDOR','NORMA','ALTURA','LARGURA','PROFUNDIDADE','PESO','DATA FABRICAÇÃO','DATA VALIDADE','DATA RECEBIMENTO'];
-  const propriedades = ['codigo','descricao','senha','descricaoFornecedor','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
+  const nomes = ['SENHA','FORNECEDOR','COD PRODUTO','DESC PRODUTO','NORMA','ALTURA','LARGURA','PROFUNDIDADE','PESO','DATA FABRICAÇÃO','DATA VALIDADE','DATA RECEBIMENTO'];
+  const propriedades = ['senha','descricaoFornecedor','codigo','descricao','norma','altura','largura','profundidade','peso','dataFabricacao','dataValidade','dataRecebimento'];
   const valores = [...new Set(produtosSemNormaAtual.map((p) => {
     const salvo = mapaNormasSalvas.get(normalizar(String(p.codigo || '').trim()));
     const camposSalvos = { norma: salvo?.norma, altura: salvo?.altura, largura: salvo?.largura, profundidade: salvo?.profundidade, peso: salvo?.peso, dataFabricacao: salvo?.data_fabricacao, dataValidade: salvo?.data_validade };
