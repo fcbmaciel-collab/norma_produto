@@ -278,3 +278,43 @@ npm test              # testes do módulo de importação (node --test)
 - O payload de envio para o cliente permanece inalterado: a SENHA é exibida e filtrável na tabela principal, mas não é enviada nem persistida na API do cliente, pois esse comportamento não foi solicitado.
 - Testes acrescentados em `tests/cruzamento.test.js`: preservação de zeros à esquerda, SENHA em produto não encontrado e ocorrências repetidas.
 - **Validação pendente:** executar `npm test` no checkout atualizado da branch e fazer teste manual da tabela/filtros/envio. A alteração foi gravada na branch `implementacao-cruzamento-filtros`; não houve merge, alteração da `main` nem deploy.
+
+## 4.7 Funcionalidades administrativas e página do cliente (01/01/2027 — IMPLEMENTAÇÃO NA BRANCH)
+
+### Deduplicação por COD PRODUTO
+- A identidade do registro é exclusivamente o **COD PRODUTO**. A função cruzarProdutos() preserva a primeira ocorrência da Programação de Entregas e descarta ocorrências posteriores com o mesmo código, mesmo que a SENHA, carga ou fornecedor sejam diferentes.
+- A primeira ocorrência preserva sua SENHA como texto, inclusive zeros à esquerda.
+- O envio incremental ao servidor também verifica existência apenas por seqproduto; carga, fornecedor e senha não criam uma segunda identidade.
+- As consultas públicas do banco retornam apenas a primeira linha legada de cada código, sem apagar automaticamente duplicidades antigas do SQLite.
+- O endpoint legado /api/verificacao também evita inserir códigos repetidos durante a sincronização.
+
+### SENHA e filtros do cliente
+- O payload de envio inclui senha, armazenada na coluna produtos_sem_norma.senha (migração defensiva para bancos existentes).
+- GET /api/produtos retorna a SENHA junto aos dados do produto. A SENHA é metadado/filtro, não chave de identidade.
+- Página cliente agora tem filtro adicional por SENHA, combinado com carga e fornecedor. Valores são preservados como texto.
+
+### Visibilidade pública sem apagar dados
+- Estado cliente_visivel persistido na tabela configuracoes, inicializado como visível.
+- Admin pode ocultar/restaurar a tabela pública por POST /api/admin/cliente/visibilidade (sessão + CSRF).
+- GET /api/produtos informa cliente_visivel; a página do cliente oculta a lista quando a flag está desligada. Os registros continuam no SQLite.
+
+### Limpeza definitiva do histórico
+- Botão administrativo separado, com confirmação no navegador e solicitação de senha administrativa.
+- POST /api/admin/limpar-historico exige sessão, CSRF e senha correta (limite de tamanho validado no servidor).
+- Em transação SQLite, apaga produtos_sem_norma, normas e solicitacoes_norma; preserva auditoria, sessões e configurações.
+- A linha de auditoria é inserida dentro da mesma transação. Se a auditoria falhar, a limpeza sofre rollback.
+- A senha não é incluída em detalhes de auditoria nem armazenada.
+
+### Impressão
+- Botão na página cliente consulta GET /api/normas/relatorio.
+- Relatório inclui todos os produtos com norma salva, uma linha por COD PRODUTO com a norma mais recente, inclusive primeiro cadastro, sem o limite de 500 linhas da listagem administrativa.
+- A impressão ignora os filtros atuais da tabela. Células são preenchidas com textContent; CSS de impressão oculta o restante da página.
+
+### Apresentação
+- Fonte e espaçamento compactados somente em #tabelaResultado (admin) e .tabela-cliente-compacta (cliente).
+- Não foram alterados padding e tipografia globais das demais tabelas.
+
+### Validação e estado
+- Teste unitário de cruzamento atualizado para exigir deduplicação por código mesmo quando a SENHA difere e preservar os metadados da primeira ocorrência.
+- **Ainda não executar testes nesta etapa**: aguardar aviso ao usuário quando a implementação e a revisão estática estiverem concluídas. A validação com npm test e testes manuais será solicitada depois.
+- Alterações gravadas na branch implementacao-cruzamento-filtros; nenhuma alteração na main, nenhum merge e nenhum deploy.
