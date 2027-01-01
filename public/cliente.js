@@ -215,7 +215,7 @@ btnSalvar.addEventListener('click', async () => {
   try {
     const resposta = await fetch('/api/normas', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-csrf-token': tokenCSRFCliente },
       body: JSON.stringify({
         seqproduto: produtoSelecionado.seqproduto,
         descricao: produtoSelecionado.descricao || '',
@@ -248,11 +248,21 @@ document.addEventListener('keydown', (evento) => {
 });
 
 
+// ===== Sessão do usuário cliente =====
+let tokenCSRFCliente = '';
+async function iniciarSessaoCliente() {
+  const resposta = await fetch('/api/cliente/auth/status');
+  const dados = await resposta.json();
+  if (!dados.autenticado) { window.location.replace('/'); return false; }
+  tokenCSRFCliente = dados.csrfToken || '';
+  return true;
+}
+
 // ===== Inicialização =====
 selFornecedor.addEventListener('change', carregarTabela);
 selSenha.addEventListener('change', carregarTabela);
 btnAtualizar.addEventListener('click', carregarDados);
 
 // Carrega ao abrir a página e atualiza a cada 15 segundos
-carregarDados();
-setInterval(carregarDados, 15000);
+iniciarSessaoCliente().then((autenticado) => { if (autenticado) carregarDados(); }).catch(() => { window.location.replace('/'); });
+setInterval(() => { if (tokenCSRFCliente) carregarDados(); }, 15000);
