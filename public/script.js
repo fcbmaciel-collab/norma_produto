@@ -717,11 +717,11 @@ function renderizarTabela() {
   });
 
   const quantidadeFiltrosColunas = filtrosAtivos.reduce((total, criterios) => total + criterios.size, 0);
-  const temFiltro = fornecedorSelecionado || quantidadeFiltrosColunas > 0;
+  const temFiltro = quantidadeFiltrosColunas > 0;
   if (statusFiltrosColunas) statusFiltrosColunas.textContent = quantidadeFiltrosColunas ? `${quantidadeFiltrosColunas} valor(es) selecionado(s) em filtros ativos.` : 'Abra a seta de cada coluna para pesquisar, selecionar vários valores e ordenar.';
   botoesFiltroExcel.forEach((botao) => { const ativo = (filtrosExcelSelecionados.get(Number(botao.dataset.coluna))?.size || 0) > 0; botao.classList.toggle('ativo', ativo); botao.setAttribute('aria-expanded', String(menuFiltroAberto === Number(botao.dataset.coluna))); });
   resultadoInfo.textContent = temFiltro
-    ? `🔍 ${filtrados.length} produto(s) exibido(s)${fornecedorSelecionado ? ` do fornecedor ${fornecedorSelecionado}` : ''}.`
+    ? `🔍 ${filtrados.length} produto(s) exibido(s) com filtros de coluna.`
     : `🔎 ${filtrados.length} produto(s) exibido(s) da Programação de Entregas.`;
 
   if (ordenacaoFiltroExcel) {
