@@ -318,3 +318,12 @@ npm test              # testes do módulo de importação (node --test)
 - Teste unitário de cruzamento atualizado para exigir deduplicação por código mesmo quando a SENHA difere e preservar os metadados da primeira ocorrência.
 - **Ainda não executar testes nesta etapa**: aguardar aviso ao usuário quando a implementação e a revisão estática estiverem concluídas. A validação com npm test e testes manuais será solicitada depois.
 - Alterações gravadas na branch implementacao-cruzamento-filtros; nenhuma alteração na main, nenhum merge e nenhum deploy.
+
+## 4.8 Ajustes de fluxo: impressão administrativa e filtros (01/01/2027)
+
+- O botão **Imprimir normas cadastradas** foi transferido da página do cliente para a página administrativa. A página cliente não contém mais botão, área de relatório nem lógica de impressão.
+- A impressão administrativa consulta GET /api/normas/relatorio e inclui todos os produtos com norma salva, sem depender dos filtros da tabela.
+- O filtro **Número da Carga** foi removido da interface e da lógica de filtragem tanto na página cliente quanto na administração. O dado carga permanece armazenado no banco e no payload legado, sem ser critério de filtragem dessas páginas.
+- O filtro **Fornecedor** passa a ser alimentado exclusivamente pela coluna FORNECEDOR do arquivo Programação de Entregas.csv. A leitura do cabeçalho é feita pelo nome exato da coluna; não usa mais DESCRICAO/DESCRICAO_1 como fallback para fornecedor.
+- A página cliente mantém os filtros Fornecedor e SENHA; o filtro SENHA continua vindo da coluna SENHA da Programação de Entregas.
+- Alterações feitas na branch implementacao-cruzamento-filtros. Aguardando revisão visual e testes funcionais do usuário; não houve merge na main nem deploy.
