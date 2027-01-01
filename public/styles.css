@@ -944,3 +944,5 @@ body {
     font-size: .78rem;
   }
 }
+
+.login-registro-card{width:100%;max-width:430px;margin:10vh auto}.login-registro-card input{width:100%;box-sizing:border-box}.acoes-usuario-cliente{display:flex;gap:8px;flex-wrap:wrap}.acoes-usuario-cliente button{padding:7px 10px;font-size:.8rem}@media(max-width:640px){.login-registro-card{margin:7vh auto}}
