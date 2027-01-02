@@ -1090,10 +1090,32 @@ const servidor = http.createServer(async (req, res) => {
     if (caminho === '/api/backup' && req.method === 'GET') {
       const sessaoAdmin = exigirAdmin(req, res);
       if (!sessaoAdmin) return;
+      // O backup só pode ser enviado depois que todo o WAL for
+      // incorporado ao arquivo principal. Não ignorar falhas ou checkpoints ocupados.
+      try {
+        const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+        const ocupado = Number(checkpoint?.busy);
+        const quadrosWAL = Number(checkpoint?.log);
+        const quadrosCopiados = Number(checkpoint?.checkpointed);
+
+        if (
+          ocupado !== 0 ||
+          !Number.isSafeInteger(quadrosWAL) ||
+          !Number.isSafeInteger(quadrosCopiados) ||
+          quadrosWAL < 0 ||
+          quadrosCopiados < quadrosWAL
+        ) {
+          auditar('backup_falha', ipCliente(req), 'checkpoint WAL incompleto ou ocupado');
+          res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+          return res.end('Backup temporariamente indisponível. Tente novamente.');
+        }
+      } catch (e) {
+        auditar('backup_falha', ipCliente(req), 'erro no checkpoint WAL');
+        res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end('Não foi possível preparar o backup. Tente novamente.');
+      }
+
       auditar('backup', ipCliente(req), '');
-      // Grava o WAL no arquivo principal antes de copiar, senão o backup
-      // vem vazio/incompleto (dados ficam no arquivo -wal até o checkpoint)
-      try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) { /* ignora */ }
 
       if (!fs.existsSync(ARQUIVO_DB)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
