@@ -268,6 +268,29 @@ class ErroRequisicao extends Error {
   }
 }
 
+function lerCorpoBuffer(req, limite = 100 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const partes = [];
+    let bytes = 0;
+    let excedeu = false;
+    req.on('data', (pedaco) => {
+      bytes += pedaco.length;
+      if (bytes > limite) {
+        excedeu = true;
+        partes.length = 0;
+        return;
+      }
+      if (!excedeu) partes.push(Buffer.from(pedaco));
+    });
+    req.on('end', () => {
+      if (excedeu) return reject(new ErroRequisicao(413, 'Arquivo de backup excede o limite de 100 MiB.'));
+      resolve(Buffer.concat(partes));
+    });
+    req.on('aborted', () => reject(new ErroRequisicao(400, 'Envio do backup interrompido.')));
+    req.on('error', reject);
+  });
+}
+
 function lerCorpo(req, limite = 5 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let corpo = '';
@@ -1128,6 +1151,99 @@ const servidor = http.createServer(async (req, res) => {
         'Content-Length': conteudo.length,
       });
       return res.end(conteudo);
+    }
+
+    // Restauração protegida: aceita somente banco SQLite íntegro e compatível.
+    if (caminho === '/api/backup/restaurar' && req.method === 'POST') {
+      const sessaoAdmin = exigirAdmin(req, res);
+      if (!sessaoAdmin) return;
+      if (!exigirCSRF(req, res, sessaoAdmin)) return;
+
+      const tipo = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      if (tipo !== 'application/octet-stream') {
+        return enviarJSON(res, 415, { ok: false, erro: 'Envie um arquivo de backup SQLite válido.' });
+      }
+
+      let arquivoTemporario = '';
+      let anexado = false;
+      try {
+        const conteudo = await lerCorpoBuffer(req);
+        if (conteudo.length < 100 || conteudo.subarray(0, 16).toString('ascii') !== 'SQLite format 3\\0') {
+          return enviarJSON(res, 400, { ok: false, erro: 'O arquivo selecionado não é um banco SQLite válido.' });
+        }
+
+        arquivoTemporario = path.join(path.dirname(ARQUIVO_DB), '.restauracao-' + crypto.randomBytes(16).toString('hex') + '.db');
+        fs.writeFileSync(arquivoTemporario, conteudo, { flag: 'wx', mode: 0o600 });
+
+        const bancoBackup = new DatabaseSync(arquivoTemporario);
+        try {
+          const integridade = bancoBackup.prepare('PRAGMA integrity_check').get();
+          if (!integridade || integridade.integrity_check !== 'ok') {
+            return enviarJSON(res, 400, { ok: false, erro: 'O backup está corrompido e não pode ser restaurado.' });
+          }
+
+          const tabelasObrigatorias = ['configuracoes', 'produtos_sem_norma', 'normas', 'solicitacoes_norma', 'usuarios_cliente'];
+          const existentes = bancoBackup.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((linha) => linha.name);
+          if (tabelasObrigatorias.some((nome) => !existentes.includes(nome))) {
+            return enviarJSON(res, 400, { ok: false, erro: 'O backup não pertence a uma versão compatível do sistema.' });
+          }
+        } finally {
+          bancoBackup.close();
+        }
+
+        // O checkpoint garante que o banco atual não dependa de um WAL externo.
+        const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+        if (Number(checkpoint?.busy) !== 0 || Number(checkpoint?.checkpointed) < Number(checkpoint?.log)) {
+          return enviarJSON(res, 503, { ok: false, erro: 'Banco ocupado. Tente restaurar novamente em alguns instantes.' });
+        }
+
+        const caminhoSQL = arquivoTemporario.replace(/'/g, "''");
+        db.exec("ATTACH DATABASE '" + caminhoSQL + "' AS banco_restauracao");
+        anexado = true;
+
+        const tabelasRestauradas = ['configuracoes', 'produtos_sem_norma', 'normas', 'solicitacoes_norma', 'usuarios_cliente'];
+        for (const tabela of tabelasRestauradas) {
+          const atual = db.prepare('PRAGMA main.table_info("' + tabela + '")').all().map((c) => c.name);
+          const origem = db.prepare('PRAGMA banco_restauracao.table_info("' + tabela + '")').all().map((c) => c.name);
+          if (!atual.length || atual.length !== origem.length || atual.some((coluna) => !origem.includes(coluna))) {
+            return enviarJSON(res, 400, { ok: false, erro: 'A estrutura da tabela ' + tabela + ' não é compatível com esta versão.' });
+          }
+        }
+
+        db.exec('PRAGMA foreign_keys = OFF');
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          for (const tabela of tabelasRestauradas) {
+            const colunas = db.prepare('PRAGMA main.table_info("' + tabela + '")').all().map((c) => '"' + c.name.replace(/"/g, '""') + '"').join(', ');
+            db.exec('DELETE FROM main."' + tabela + '"');
+            db.exec('INSERT INTO main."' + tabela + '" (' + colunas + ') SELECT ' + colunas + ' FROM banco_restauracao."' + tabela + '"');
+          }
+          db.exec('DELETE FROM main.sessoes');
+          db.exec('DELETE FROM main.sessoes_cliente');
+          db.exec('DELETE FROM main.rate_limits');
+          db.exec('COMMIT');
+        } catch (erro) {
+          try { db.exec('ROLLBACK'); } catch (e) { /* transação já encerrada */ }
+          throw erro;
+        } finally {
+          db.exec('PRAGMA foreign_keys = ON');
+        }
+
+        db.exec('DETACH DATABASE banco_restauracao');
+        anexado = false;
+        auditar('backup_restaurado', ipCliente(req), 'dados restaurados; sessões invalidadas');
+        return enviarJSON(res, 200, { ok: true, mensagem: 'Backup restaurado. Entre novamente no sistema.' });
+      } catch (erro) {
+        auditar('backup_restauracao_falha', ipCliente(req), 'falha ao validar ou restaurar arquivo');
+        return enviarJSON(res, 500, { ok: false, erro: 'Não foi possível restaurar o backup. O banco atual foi preservado quando a transação não foi concluída.' });
+      } finally {
+        if (anexado) {
+          try { db.exec('DETACH DATABASE banco_restauracao'); } catch (e) { /* conexão em estado de erro */ }
+        }
+        if (arquivoTemporario) {
+          try { fs.rmSync(arquivoTemporario, { force: true }); } catch (e) { /* limpeza best effort */ }
+        }
+      }
     }
 
     // --- Páginas ---
