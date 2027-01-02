@@ -656,6 +656,12 @@ const servidor = http.createServer(async (req, res) => {
         if (!seq) {
           return enviarJSON(res, 400, { ok: false, erro: `Código do produto vazio na posição ${indice + 1}.` });
         }
+        const camposComplementares = ['descricao', 'carga', 'fornecedor', 'senha'];
+        if (camposComplementares.some((campo) =>
+          produto[campo] != null && !['string', 'number'].includes(typeof produto[campo])
+        )) {
+          return enviarJSON(res, 400, { ok: false, erro: `Campo complementar inválido no produto da posição ${indice + 1}.` });
+        }
         produtos.push({
           seq,
           descricao: texto(produto.descricao, 500),
