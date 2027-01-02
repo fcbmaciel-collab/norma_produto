@@ -223,7 +223,8 @@ const stmts = {
   produtosPorCarga: db.prepare(`
     SELECT p.seqproduto, p.descricao, p.carga, p.fornecedor, p.senha,
            n.norma, n.altura, n.largura, n.profundidade, n.peso,
-           n.data_fabricacao, n.data_validade
+           n.data_fabricacao, n.data_validade,
+           CASE WHEN n.id IS NOT NULL THEN 1 ELSE 0 END AS norma_salva
     FROM produtos_sem_norma p
     LEFT JOIN normas n ON n.id = (
       SELECT MAX(id) FROM normas WHERE normas.seqproduto = p.seqproduto
@@ -236,7 +237,8 @@ const stmts = {
   produtosTodos: db.prepare(`
     SELECT p.seqproduto, p.descricao, p.carga, p.fornecedor, p.senha,
            n.norma, n.altura, n.largura, n.profundidade, n.peso,
-           n.data_fabricacao, n.data_validade
+           n.data_fabricacao, n.data_validade,
+           CASE WHEN n.id IS NOT NULL THEN 1 ELSE 0 END AS norma_salva
     FROM produtos_sem_norma p
     LEFT JOIN normas n ON n.id = (
       SELECT MAX(id) FROM normas WHERE normas.seqproduto = p.seqproduto
@@ -639,6 +641,7 @@ const servidor = http.createServer(async (req, res) => {
             peso: s.peso || '',
             data_fabricacao: s.data_fabricacao || '',
             data_validade: s.data_validade || '',
+            norma_salva: 0,
           });
         }
       }
