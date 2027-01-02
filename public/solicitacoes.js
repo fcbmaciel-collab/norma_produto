@@ -36,7 +36,7 @@
 
   if (!solBusca || !corpoSolicitacoes || !btnSolEnviar) return; // página sem o módulo
 
-  // Estado: produto encontrado pela busca (ou null)
+  // Estado: produto encontrado na tabela principal (ou null)
   let produtoAtual = null;
   let temporizadorBusca = null;
 
@@ -54,17 +54,16 @@
       return;
     }
 
-    // Sem banco carregado ainda
-    if (!window.temBancoCarregado || !window.temBancoCarregado()) {
+    // Pesquisa na mesma coleção que alimenta a tabela principal.
+    if (typeof window.buscarProdutoNaTabelaPrincipal !== 'function') {
       produtoAtual = null;
       corpoSolicitacoes.innerHTML = '';
       btnSolEnviar.disabled = true;
-      infoSolicitacoes.textContent =
-        '⚠️ Carregue o banco de dados (CadastroLogistico.txt) antes de buscar um código.';
+      infoSolicitacoes.textContent = '⚠️ A tabela principal ainda não está disponível. Carregue os arquivos e execute a verificação.';
       return;
     }
 
-    const produto = window.buscarNoBanco(codigo);
+    const produto = window.buscarProdutoNaTabelaPrincipal(codigo);
 
     if (!produto) {
       // Código não encontrado no banco de dados
@@ -72,7 +71,7 @@
       corpoSolicitacoes.innerHTML = '';
       btnSolEnviar.disabled = true;
       infoSolicitacoes.textContent =
-        `❌ Código "${codigo}" não encontrado. Verifique se o banco de dados (CadastroLogistico.txt) está correto.`;
+        `❌ Código "${codigo}" não encontrado na tabela principal. Verifique o código ou carregue os arquivos e execute a verificação.`;
       return;
     }
 
@@ -80,7 +79,7 @@
     produtoAtual = produto;
     renderizarProduto(produto);
     btnSolEnviar.disabled = false;
-    infoSolicitacoes.textContent = '✅ Produto encontrado. Confira os dados e use o botão abaixo da tabela para fazer a solicitação.';
+    infoSolicitacoes.textContent = '✅ Produto encontrado na tabela principal. Confira os dados e use o botão abaixo para fazer a solicitação.';
   }
 
   // Busca com pequeno atraso (evita buscar a cada tecla digitada)
