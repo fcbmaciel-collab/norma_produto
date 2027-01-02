@@ -14,6 +14,7 @@
       <h1 class="logo">🛍️ Minhas Ferramentas</h1>
       <nav class="menu" id="menu">
         <a href="#verificacao" class="menu-link">Verificação</a>
+        <a href="#areaBackup" class="menu-link">Backup e restauração</a>
         <a href="#contato" class="menu-link">Contato</a>
       </nav>
       <button class="btn-sair" id="btnSair" type="button" title="Encerrar sessão de administrador">Sair</button>
@@ -69,6 +70,27 @@
     </section>
 
     <section class="resultado-area" id="gerenciarUsuariosCliente"><h3 class="resultado-titulo">👥 Gerenciar usuários da página cliente</h3><p class="resultado-info">Cadastre os números de registro autorizados a acessar a tabela de produtos.</p><div class="filtros"><div class="campo-selecao campo-busca"><label class="legenda" for="novoRegistroCliente">Número de registro</label><input type="text" id="novoRegistroCliente" maxlength="40" autocomplete="off" placeholder="Informe o registro"><button class="card-botao" id="btnCadastrarCliente" type="button">Cadastrar usuário</button></div></div><p class="resultado-info" id="statusUsuariosCliente" aria-live="polite"></p><div class="tabela-wrapper"><table class="tabela"><thead><tr><th>Número de registro</th><th>Status</th><th>Cadastrado em</th><th>Ações</th></tr></thead><tbody id="corpoUsuariosCliente"></tbody></table></div></section>
+
+    <section class="resultado-area area-backup" id="areaBackup">
+      <h3 class="resultado-titulo">🛡️ Backup e restauração</h3>
+      <p class="resultado-info">Proteja os dados do sistema ou restaure uma cópia anterior do banco de dados.</p>
+      <div class="backup-grade">
+        <div class="backup-card">
+          <h4>📥 Criar backup</h4>
+          <p class="resultado-info">Baixe uma cópia do banco de dados atual em formato SQLite (.db).</p>
+          <button class="card-botao" id="btnBaixarBackup" type="button">Baixar backup do banco</button>
+        </div>
+        <div class="backup-card">
+          <h4>♻️ Restaurar backup</h4>
+          <p class="resultado-info">Selecione um arquivo .db gerado por uma versão compatível deste sistema. A restauração substituirá os dados operacionais atuais.</p>
+          <label class="backup-arquivo" for="arquivoRestauracao">Arquivo de backup (.db)</label>
+          <input type="file" id="arquivoRestauracao" accept=".db,application/octet-stream">
+          <button class="card-botao perigo" id="btnRestaurarBackup" type="button" disabled>Restaurar banco de dados</button>
+        </div>
+      </div>
+      <p class="resultado-info backup-status" id="statusBackup" role="status" aria-live="polite"></p>
+      <p class="backup-aviso">A restauração substitui produtos, normas, solicitações, configurações e usuários. As sessões serão encerradas e será necessário entrar novamente. A auditoria atual será preservada.</p>
+    </section>
 
     <section id="verificacao" class="hero">
       <h2>Verificação de norma</h2>
@@ -243,5 +265,6 @@
   <script src="solicitacoes.js"></script>
   <script src="usuarios-cliente.js"></script>
   <script src="gerenciar-solicitacoes.js"></script>
+  <script src="backup.js"></script>
 </body>
 </html>
