@@ -70,6 +70,21 @@
 
     <section class="resultado-area" id="gerenciarUsuariosCliente"><h3 class="resultado-titulo">👥 Gerenciar usuários da página cliente</h3><p class="resultado-info">Cadastre os números de registro autorizados a acessar a tabela de produtos.</p><div class="filtros"><div class="campo-selecao campo-busca"><label class="legenda" for="novoRegistroCliente">Número de registro</label><input type="text" id="novoRegistroCliente" maxlength="40" autocomplete="off" placeholder="Informe o registro"><button class="card-botao" id="btnCadastrarCliente" type="button">Cadastrar usuário</button></div></div><p class="resultado-info" id="statusUsuariosCliente" aria-live="polite"></p><div class="tabela-wrapper"><table class="tabela"><thead><tr><th>Número de registro</th><th>Status</th><th>Cadastrado em</th><th>Ações</th></tr></thead><tbody id="corpoUsuariosCliente"></tbody></table></div></section>
 
+    <section class="resultado-area" id="gerenciarSolicitacoes">
+      <h3 class="resultado-titulo">📋 Gerenciar solicitações</h3>
+      <p class="resultado-info">Acompanhe as solicitações enviadas à página do cliente. Somente solicitações pendentes podem ser canceladas.</p>
+      <div class="acoes-administrativas">
+        <button class="card-botao" id="btnAtualizarSolicitacoes" type="button">🔄 Atualizar solicitações</button>
+      </div>
+      <p class="resultado-info" id="statusGerenciarSolicitacoes" aria-live="polite">Carregando solicitações...</p>
+      <div class="tabela-wrapper">
+        <table class="tabela" id="tabelaGerenciarSolicitacoes">
+          <thead><tr><th>COD PRODUTO</th><th>DESC PRODUTO</th><th>STATUS</th><th>CRIADA EM</th><th>RESOLVIDA EM</th><th>AÇÕES</th></tr></thead>
+          <tbody id="corpoGerenciarSolicitacoes"></tbody>
+        </table>
+      </div>
+    </section>
+
     <section id="verificacao" class="hero">
       <h2>Verificação de norma</h2>
     </section>
@@ -227,5 +242,6 @@
   <script src="script.js"></script>
   <script src="solicitacoes.js"></script>
   <script src="usuarios-cliente.js"></script>
+  <script src="gerenciar-solicitacoes.js"></script>
 </body>
 </html>
