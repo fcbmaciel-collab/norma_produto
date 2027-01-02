@@ -365,14 +365,17 @@ function senhaCorreta(senha) {
 }
 
 // Sessão válida a partir do cookie? (com renovação deslizante de 12 h)
-function sessaoDaReq(req) {
+function sessaoDaReq(req, res) {
   const token = cookiesDaReq(req).get(COOKIE_SESSAO);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   let sessao = null;
   try { sessao = stmtsSeguranca.buscarSessao.get(tokenHash); } catch (e) { return null; }
   if (!sessao) return null;
-  try { stmtsSeguranca.renovarSessao.run(tokenHash); } catch (e) { /* não bloqueia */ }
+  try {
+    stmtsSeguranca.renovarSessao.run(tokenHash);
+    definirCookieSessao(res, req, token, SESSAO_HORAS * 3600);
+  } catch (e) { /* mantém a sessão atual sem estender o cookie */ }
   return { tokenHash, csrfTokenHash: sessao.csrf_token };
 }
 
@@ -383,7 +386,7 @@ function exigirAdmin(req, res) {
     enviarJSON(res, 503, { ok: false, erro: 'Administração não configurada no servidor (defina ADMIN_PASSWORD).' });
     return null;
   }
-  const sessao = sessaoDaReq(req);
+  const sessao = sessaoDaReq(req, res);
   if (!sessao) {
     enviarJSON(res, 401, { ok: false, erro: 'Sessão inválida ou expirada. Faça login em /login-admin.' });
     return null;
@@ -401,18 +404,21 @@ function exigirCSRF(req, res, sessao) {
   return true;
 }
 
-function sessaoClienteDaReq(req) {
+function sessaoClienteDaReq(req, res) {
   const token = cookiesDaReq(req).get(COOKIE_SESSAO_CLIENTE);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   const hash = crypto.createHash('sha256').update(token).digest('hex');
   const row = db.prepare("SELECT s.token_hash,s.csrf_token,u.id,u.registro FROM sessoes_cliente s JOIN usuarios_cliente u ON u.id=s.usuario_id WHERE s.token_hash=? AND s.expira_em>datetime('now','localtime') AND u.ativo=1").get(hash);
   if (!row) return null;
-  db.prepare("UPDATE sessoes_cliente SET expira_em=datetime('now','localtime','+12 hours') WHERE token_hash=?").run(hash);
+  try {
+    db.prepare("UPDATE sessoes_cliente SET expira_em=datetime('now','localtime','+12 hours') WHERE token_hash=?").run(hash);
+    definirCookieCliente(res, req, token, 43200);
+  } catch (e) { /* mantém a sessão atual sem estender o cookie */ }
   return {tokenHash:hash,csrfTokenHash:row.csrf_token,usuarioId:Number(row.id),registro:row.registro};
 }
 // Exige uma sessão ativa de cliente antes de permitir operações do cliente.
 function exigirCliente(req, res) {
-  const cliente = sessaoClienteDaReq(req);
+  const cliente = sessaoClienteDaReq(req, res);
   if (!cliente) {
     enviarJSON(res, 401, { ok: false, erro: 'Sessão inválida ou expirada. Identifique-se novamente.' });
     return null;
@@ -462,8 +468,8 @@ const servidor = http.createServer(async (req, res) => {
       db.prepare("INSERT INTO sessoes_cliente(token_hash,usuario_id,csrf_token,expira_em) VALUES(?,?,?,datetime('now','localtime','+12 hours'))").run(hash,usuario.id,hashTokenCSRF(csrf));
       definirCookieCliente(res,req,token,43200); auditar('acesso_cliente_ok',ip,'registro '+registro); return enviarJSON(res,200,{ok:true});
     }
-    if(caminho==='/api/cliente/auth/status'&&req.method==='GET'){const x=sessaoClienteDaReq(req);if(!x)return enviarJSON(res,200,{ok:true,autenticado:false,registro:null,csrfToken:null});const csrf=crypto.randomBytes(32).toString('hex');db.prepare('UPDATE sessoes_cliente SET csrf_token=? WHERE token_hash=?').run(hashTokenCSRF(csrf),x.tokenHash);return enviarJSON(res,200,{ok:true,autenticado:true,registro:x.registro,csrfToken:csrf});}
-    if(caminho==='/api/cliente/auth/logout'&&req.method==='POST'){const x=sessaoClienteDaReq(req);if(!x)return enviarJSON(res,401,{ok:false,erro:'Sessão inválida.'});if(!exigirCSRF(req,res,x))return;db.prepare('DELETE FROM sessoes_cliente WHERE token_hash=?').run(x.tokenHash);definirCookieCliente(res,req,'',0);return enviarJSON(res,200,{ok:true});}
+    if(caminho==='/api/cliente/auth/status'&&req.method==='GET'){const x=sessaoClienteDaReq(req, res);if(!x)return enviarJSON(res,200,{ok:true,autenticado:false,registro:null,csrfToken:null});const csrf=crypto.randomBytes(32).toString('hex');db.prepare('UPDATE sessoes_cliente SET csrf_token=? WHERE token_hash=?').run(hashTokenCSRF(csrf),x.tokenHash);return enviarJSON(res,200,{ok:true,autenticado:true,registro:x.registro,csrfToken:csrf});}
+    if(caminho==='/api/cliente/auth/logout'&&req.method==='POST'){const x=sessaoClienteDaReq(req, res);if(!x)return enviarJSON(res,401,{ok:false,erro:'Sessão inválida.'});if(!exigirCSRF(req,res,x))return;db.prepare('DELETE FROM sessoes_cliente WHERE token_hash=?').run(x.tokenHash);definirCookieCliente(res,req,'',0);return enviarJSON(res,200,{ok:true});}
     if(caminho==='/api/admin/usuarios-cliente'&&req.method==='GET'){const a=exigirAdmin(req,res);if(!a)return;return enviarJSON(res,200,{ok:true,usuarios:db.prepare('SELECT id,registro,ativo,criado_em FROM usuarios_cliente ORDER BY registro COLLATE NOCASE').all()});}
     if(caminho==='/api/admin/usuarios-cliente'&&req.method==='POST'){const a=exigirAdmin(req,res);if(!a)return;if(!exigirCSRF(req,res,a))return;const d=JSON.parse((await lerCorpo(req))||'{}'),registro=texto(d.registro,40);if(!/^[a-zA-Z0-9._/-]{2,40}$/.test(registro))return enviarJSON(res,400,{ok:false,erro:'Registro inválido (2 a 40 caracteres).'});try{const x=db.prepare('INSERT INTO usuarios_cliente(registro) VALUES(?)').run(registro);auditar('usuario_cliente_cadastrado',ipCliente(req),'registro '+registro);return enviarJSON(res,201,{ok:true,id:Number(x.lastInsertRowid)});}catch(e){if(String(e.message).includes('UNIQUE'))return enviarJSON(res,409,{ok:false,erro:'Esse registro já está cadastrado.'});throw e;}}
     const ru=caminho.match(/^\/api\/admin\/usuarios-cliente\/(\d+)\/(status|excluir)$/);
@@ -510,7 +516,7 @@ const servidor = http.createServer(async (req, res) => {
     // Status da autenticação (público: informa se a administração está configurada;
     // entrega o token CSRF apenas para quem já tem sessão válida)
     if (caminho === '/api/auth/status' && req.method === 'GET') {
-      const sessao = ADMIN_ATIVO ? sessaoDaReq(req) : null;
+      const sessao = ADMIN_ATIVO ? sessaoDaReq(req, res) : null;
       if (!sessao) return enviarJSON(res, 200, { ok: true, configurado: ADMIN_ATIVO, autenticado: false, csrfToken: null });
       const csrfToken = crypto.randomBytes(32).toString('hex');
       db.prepare('UPDATE sessoes SET csrf_token = ? WHERE token_hash = ?').run(hashTokenCSRF(csrfToken), sessao.tokenHash);
@@ -602,21 +608,21 @@ const servidor = http.createServer(async (req, res) => {
 
     // --- API: cargas (para a caixa de seleção do cliente) ---
     if (caminho === '/api/cargas' && req.method === 'GET') {
-      if(!sessaoClienteDaReq(req)&&!sessaoDaReq(req))return enviarJSON(res,401,{ok:false,erro:'Identificação necessária.'});
+      if(!sessaoClienteDaReq(req, res)&&!sessaoDaReq(req, res))return enviarJSON(res,401,{ok:false,erro:'Identificação necessária.'});
       const linhas = stmts.cargas.all();
       return enviarJSON(res, 200, { ok: true, cargas: linhas.map((l) => l.carga) });
     }
 
     // --- API: fornecedores (para a futura segunda caixa) ---
     if (caminho === '/api/fornecedores' && req.method === 'GET') {
-      if(!sessaoClienteDaReq(req)&&!sessaoDaReq(req))return enviarJSON(res,401,{ok:false,erro:'Identificação necessária.'});
+      if(!sessaoClienteDaReq(req, res)&&!sessaoDaReq(req, res))return enviarJSON(res,401,{ok:false,erro:'Identificação necessária.'});
       const linhas = stmts.fornecedores.all();
       return enviarJSON(res, 200, { ok: true, fornecedores: linhas.map((l) => l.fornecedor) });
     }
 
     // --- API: produtos sem norma de uma carga (tabela da página do cliente) ---
     if (caminho === '/api/produtos' && req.method === 'GET') {
-      if(!sessaoClienteDaReq(req)&&!sessaoDaReq(req))return enviarJSON(res,401,{ok:false,erro:'Identificação necessária.'});
+      if(!sessaoClienteDaReq(req, res)&&!sessaoDaReq(req, res))return enviarJSON(res,401,{ok:false,erro:'Identificação necessária.'});
       const url = new URL(req.url, `http://${req.headers.host}`);
       const carga = (url.searchParams.get('carga') || '').trim();
       // Com carga: filtra pela carga; sem carga: todos os produtos.
@@ -814,11 +820,11 @@ const servidor = http.createServer(async (req, res) => {
     // --- Páginas ---
     // Página do cliente: pública (clientes não fazem login)
     if (req.method === 'GET' && (caminho === '/' || caminho === '/index.html')) {
-      return servirArquivo(res, sessaoClienteDaReq(req) ? 'cliente.html' : 'login-cliente.html');
+      return servirArquivo(res, sessaoClienteDaReq(req, res) ? 'cliente.html' : 'login-cliente.html');
     }
     // Página administrativa: exige sessão válida; sem sessão mostra o login
     if (req.method === 'GET' && (caminho === '/admin' || caminho === '/admin/')) {
-      const sessaoAdmin = ADMIN_ATIVO ? sessaoDaReq(req) : null;
+      const sessaoAdmin = ADMIN_ATIVO ? sessaoDaReq(req, res) : null;
       if (!sessaoAdmin) return servirArquivo(res, 'login.html');
       return servirArquivo(res, 'index.html');
     }
