@@ -795,6 +795,15 @@ const servidor = http.createServer(async (req, res) => {
       if (!dataISOValida(dataFabricacao) || !dataISOValida(dataValidade, true)) {
         return enviarJSON(res, 400, { ok: false, erro: 'Informe datas válidas. A data de validade é obrigatória.' });
       }
+      const agora = new Date();
+      const hojeISO = [
+        agora.getFullYear(),
+        String(agora.getMonth() + 1).padStart(2, '0'),
+        String(agora.getDate()).padStart(2, '0')
+      ].join('-');
+      if (dataFabricacao && dataFabricacao > hojeISO) {
+        return enviarJSON(res, 400, { ok: false, erro: 'A data de fabricação não pode ser posterior à data atual.' });
+      }
       if (dataFabricacao && dataFabricacao > dataValidade) {
         return enviarJSON(res, 400, { ok: false, erro: 'A data de fabricação não pode ser posterior à data de validade.' });
       }
