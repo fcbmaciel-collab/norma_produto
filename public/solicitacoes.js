@@ -48,6 +48,20 @@
     corpoSolicitacoes.textContent = '';
   }
 
+  // Limpa somente a lista atual; não apaga solicitações já registradas no servidor.
+  const btnSolLimpar = document.getElementById('btnSolLimpar');
+  if (btnSolLimpar) {
+    btnSolLimpar.addEventListener('click', () => {
+      if (produtosSolicitacao.length === 0) return;
+      produtosSolicitacao.length = 0;
+      limparTabela();
+      solBusca.value = '';
+      atualizarBotaoEnvio();
+      infoSolicitacoes.textContent = 'Lista limpa. Nenhuma solicitação já enviada foi apagada.';
+      solBusca.focus();
+    });
+  }
+
   // Enter confirma a inclusão de exatamente um produto por vez.
   function executarBusca() {
     const codigo = solBusca.value.trim();
