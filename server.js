@@ -467,9 +467,29 @@ function definirCookieSessao(res, req, token, maxAge) {
   res.setHeader('Set-Cookie', partes.join('; '));
 }
 
+// Interpreta somente request-target no formato origin-form ("/caminho?consulta").
+// A origem fixa evita que o cabeçalho Host controle a URL usada pelo servidor.
+function obterURLRequisicao(req) {
+  const alvo = req.url;
+  if (typeof alvo !== 'string' || !alvo.startsWith('/') || alvo.startsWith('//') || alvo.includes('\\\\')) {
+    return null;
+  }
+  try {
+    const url = new URL(alvo, 'http://localhost');
+    if (url.origin !== 'http://localhost') return null;
+    return url;
+  } catch (erro) {
+    return null;
+  }
+}
+
 // ===== Servidor =====
 const servidor = http.createServer(async (req, res) => {
-  const caminho = new URL(req.url, `http://${req.headers.host}`).pathname;
+  const urlRequisicao = obterURLRequisicao(req);
+  if (!urlRequisicao) {
+    return enviarJSON(res, 400, { ok: false, erro: 'Endereço da requisição inválido.' });
+  }
+  const caminho = urlRequisicao.pathname;
 
   try {
     // Rate limiting global para escritas na API (120/min por IP)
@@ -644,8 +664,7 @@ const servidor = http.createServer(async (req, res) => {
     // --- API: produtos sem norma de uma carga (tabela da página do cliente) ---
     if (caminho === '/api/produtos' && req.method === 'GET') {
       if(!sessaoClienteDaReq(req, res)&&!sessaoDaReq(req, res))return enviarJSON(res,401,{ok:false,erro:'Identificação necessária.'});
-      const url = new URL(req.url, `http://${req.headers.host}`);
-      const carga = (url.searchParams.get('carga') || '').trim();
+      const carga = (urlRequisicao.searchParams.get('carga') || '').trim();
       // Com carga: filtra pela carga; sem carga: todos os produtos.
       // Opção (a): solicitações pendentes do admin também aparecem aqui
       // (produtos sem norma solicitados), desde que ainda não estejam na
