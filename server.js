@@ -551,7 +551,9 @@ const servidor = http.createServer(async (req, res) => {
 
     if (caminho === '/api/cliente/auth/login' && req.method === 'POST') {
       const ip=ipCliente(req); if(excedeuLimite('cliente-login:'+ip,15,900000)) return enviarJSON(res,429,{ok:false,erro:'Muitas tentativas. Aguarde 15 minutos.'});
-      const dados=await lerJSON(req); const registro=texto(dados.registro,40);
+      const dados=await lerJSON(req);
+      if(typeof dados.registro!=='string') return enviarJSON(res,400,{ok:false,erro:'Informe um número de registro válido.'});
+      const registro=texto(dados.registro,40);
       if(!/^[a-zA-Z0-9._/-]{2,40}$/.test(registro)) return enviarJSON(res,400,{ok:false,erro:'Informe um número de registro válido.'});
       const usuario=db.prepare('SELECT id,registro FROM usuarios_cliente WHERE registro=? COLLATE NOCASE AND ativo=1').get(registro);
       if(!usuario){auditar('acesso_cliente_negado',ip,'registro '+registro);return enviarJSON(res,401,{ok:false,erro:'Registro não cadastrado ou bloqueado. Procure o administrador.'});}
