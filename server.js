@@ -966,6 +966,9 @@ const servidor = http.createServer(async (req, res) => {
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
 
       const dados = await lerJSON(req);
+      if (dados.seqproduto == null || !['string', 'number'].includes(typeof dados.seqproduto)) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Código do produto inválido.' });
+      }
       const seq = texto(dados.seqproduto, 100);
       if (!seq) return enviarJSON(res, 400, { ok: false, erro: 'Informe o código do produto.' });
 
