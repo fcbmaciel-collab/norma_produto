@@ -99,7 +99,10 @@ async function carregarTabela() {
     if (!resultado.ok) throw new Error();
 
     const todos = resultado.produtos || [];
-    preencherSelecao(selSenha, [...new Set(todos.map((p) => String(p.senha || '')).filter(Boolean))]);
+    // A tabela do cliente mostra somente produtos cuja norma ainda não foi salva.
+    // Solicitações pendentes do administrador continuam visíveis até o cliente salvar.
+    const pendentes = todos.filter((produto) => Number(produto.norma_salva || 0) !== 1);
+    preencherSelecao(selSenha, [...new Set(pendentes.map((p) => String(p.senha || '')).filter(Boolean))]);
     if (resultado.cliente_visivel === false) {
       limparTabela('A visualização dos produtos está temporariamente indisponível.');
       return;
@@ -108,7 +111,7 @@ async function carregarTabela() {
     const senha = selSenha.value;
 
     // Filtro combinado (mesma lógica da página do admin)
-    const filtrados = todos.filter((produto) => {
+    const filtrados = pendentes.filter((produto) => {
       const okFornecedor = !fornecedor || (produto.fornecedor || '') === fornecedor;
       const okSenha = !senha || String(produto.senha || '') === senha;
       return okFornecedor && okSenha;
