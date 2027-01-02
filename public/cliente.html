@@ -76,31 +76,31 @@
 
       <div class="modal-campo">
         <label class="modal-legenda" for="campoNorma">Norma do produto</label>
-        <input type="text" id="campoNorma" placeholder="9x10" required>
+        <input type="text" id="campoNorma" placeholder="Ex.: 10 x 11" maxlength="30" pattern="[0-9]+([.,][0-9]+)?\\s*[x×]\\s*[0-9]+([.,][0-9]+)?" title="Informe duas medidas separadas por x. Ex.: 10 x 11" required>
       </div>
       <div class="modal-campo">
         <label class="modal-legenda" for="campoAltura">Altura</label>
-        <input type="text" id="campoAltura" placeholder="medidas em cm" required>
+        <input type="text" id="campoAltura" inputmode="decimal" maxlength="20" placeholder="Medida em cm" pattern="[0-9]+([.,][0-9]+)?" title="Informe um número maior que zero." required>
       </div>
       <div class="modal-campo">
         <label class="modal-legenda" for="campoLargura">Largura</label>
-        <input type="text" id="campoLargura" placeholder="medidas em cm" required>
+        <input type="text" id="campoLargura" inputmode="decimal" maxlength="20" placeholder="Medida em cm" pattern="[0-9]+([.,][0-9]+)?" title="Informe um número maior que zero." required>
       </div>
       <div class="modal-campo">
         <label class="modal-legenda" for="campoProfundidade">Profundidade</label>
-        <input type="text" id="campoProfundidade" placeholder="medidas em cm" required>
+        <input type="text" id="campoProfundidade" inputmode="decimal" maxlength="20" placeholder="Medida em cm" pattern="[0-9]+([.,][0-9]+)?" title="Informe um número maior que zero." required>
       </div>
       <div class="modal-campo">
         <label class="modal-legenda" for="campoPeso">Peso</label>
-        <input type="text" id="campoPeso" required>
+        <input type="text" id="campoPeso" inputmode="decimal" maxlength="20" placeholder="Ex.: 0,25" pattern="[0-9]+([.,][0-9]+)?" title="Informe um número maior que zero." required>
       </div>
       <div class="modal-campo">
         <label class="modal-legenda" for="campoDataFabricacao">Data de Fabricação</label>
-        <input type="text" id="campoDataFabricacao" placeholder="01/01/26">
+        <input type="date" id="campoDataFabricacao">
       </div>
       <div class="modal-campo">
         <label class="modal-legenda" for="campoDataValidade">Data de Validade</label>
-        <input type="text" id="campoDataValidade" placeholder="01/01/26" required>
+        <input type="date" id="campoDataValidade" required>
       </div>
 
       <div class="modal-botoes">
