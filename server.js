@@ -1168,7 +1168,7 @@ const servidor = http.createServer(async (req, res) => {
       let anexado = false;
       try {
         const conteudo = await lerCorpoBuffer(req);
-        if (conteudo.length < 100 || conteudo.subarray(0, 16).toString('ascii') !== 'SQLite format 3\\0') {
+        if (conteudo.length < 100 || conteudo.subarray(0, 16).toString('ascii') !== 'SQLite format 3\0') {
           return enviarJSON(res, 400, { ok: false, erro: 'O arquivo selecionado não é um banco SQLite válido.' });
         }
 
