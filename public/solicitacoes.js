@@ -36,148 +36,112 @@
 
   if (!solBusca || !corpoSolicitacoes || !btnSolEnviar) return; // página sem o módulo
 
-  // Estado: produto encontrado na tabela principal (ou null)
-  let produtoAtual = null;
-  let temporizadorBusca = null;
+  // Lista acumulada: cada código confirmado adiciona um produto, sem substituir os anteriores.
+  const produtosSolicitacao = [];
 
-  // ===== Busca por código =====
+  function atualizarBotaoEnvio() {
+    btnSolEnviar.disabled = produtosSolicitacao.length === 0;
+    btnSolEnviar.textContent = '📝 Fazer solicitação (' + produtosSolicitacao.length + ')';
+  }
+
+  function limparTabela() {
+    corpoSolicitacoes.textContent = '';
+  }
+
+  // Enter confirma a inclusão de exatamente um produto por vez.
   function executarBusca() {
     const codigo = solBusca.value.trim();
-
-    // Caixa vazia: limpa a tabela
-    if (codigo === '') {
-      produtoAtual = null;
-      corpoSolicitacoes.innerHTML = '';
-      btnSolEnviar.disabled = true;
-      infoSolicitacoes.textContent =
-        'Informe o código do produto para buscar no banco de dados (CadastroLogistico.txt).';
+    if (!codigo) {
+      infoSolicitacoes.textContent = 'Digite o código do produto e pressione Enter para adicioná-lo à lista.';
       return;
     }
-
-    // Pesquisa na mesma coleção que alimenta a tabela principal.
     if (typeof window.buscarProdutoNaTabelaPrincipal !== 'function') {
-      produtoAtual = null;
-      corpoSolicitacoes.innerHTML = '';
-      btnSolEnviar.disabled = true;
       infoSolicitacoes.textContent = '⚠️ A tabela principal ainda não está disponível. Carregue os arquivos e execute a verificação.';
       return;
     }
-
     const produto = window.buscarProdutoNaTabelaPrincipal(codigo);
-
     if (!produto) {
-      // Código não encontrado no banco de dados
-      produtoAtual = null;
-      corpoSolicitacoes.innerHTML = '';
-      btnSolEnviar.disabled = true;
-      infoSolicitacoes.textContent =
-        `❌ Código "${codigo}" não encontrado na tabela principal. Verifique o código ou carregue os arquivos e execute a verificação.`;
+      infoSolicitacoes.textContent = '❌ Código "' + codigo + '" não encontrado na tabela principal. Os produtos já adicionados foram preservados.';
       return;
     }
-
-    // Produto encontrado: carrega a tabela com os dados da linha pesquisada
-    produtoAtual = produto;
+    const chave = String(produto.seqproduto || '').trim().toUpperCase();
+    if (produtosSolicitacao.some((item) => String(item.seqproduto || '').trim().toUpperCase() === chave)) {
+      infoSolicitacoes.textContent = '⚠️ O produto ' + produto.seqproduto + ' já está na lista. Informe outro código.';
+      solBusca.select();
+      return;
+    }
+    produtosSolicitacao.push(produto);
     renderizarProduto(produto);
-    btnSolEnviar.disabled = false;
-    infoSolicitacoes.textContent = '✅ Produto encontrado na tabela principal. Confira os dados e use o botão abaixo para fazer a solicitação.';
+    atualizarBotaoEnvio();
+    infoSolicitacoes.textContent = '✅ Produto ' + produto.seqproduto + ' adicionado. Digite outro código e pressione Enter para incluir mais um.';
+    solBusca.value = '';
+    solBusca.focus();
   }
 
-  // Busca com pequeno atraso (evita buscar a cada tecla digitada)
-  solBusca.addEventListener('input', () => {
-    clearTimeout(temporizadorBusca);
-    temporizadorBusca = setTimeout(executarBusca, 300);
-  });
-
-  // Enter também executa a busca na hora
   solBusca.addEventListener('keydown', (evento) => {
     if (evento.key === 'Enter') {
-      clearTimeout(temporizadorBusca);
+      evento.preventDefault();
       executarBusca();
     }
   });
 
-  // Se o banco de dados for recarregado e a caixa tiver valor, refaz a busca
-  document.addEventListener('banco-carregado', () => {
-    if (solBusca.value.trim() !== '') executarBusca();
-  });
-
-  // ===== Tabela da seção (uma linha com os dados do produto pesquisado) =====
+  // Cada produto incluído ocupa uma linha independente.
   function renderizarProduto(produto) {
-    corpoSolicitacoes.innerHTML = '';
-
     const linha = document.createElement('tr');
     const valores = [
-      produto.seqproduto || '',        // COD PRODUTO  ← SEQPRODUTO
-      produto.desccompleta || '',      // DESC PRODUTO  ← DESCCOMPLETA
-      produto.norma || '',              // NORMA
-      produto.altura || '',             // ALTURA
-      produto.largura || '',            // LARGURA
-      produto.profundidade || '',       // PROFUNDIDADE
-      produto.peso || '',               // PESO
-      produto.dataFabricacao || '',     // DATA DE FABRICAÇÃO
-      produto.dataValidade || '',       // DATA DE VALIDADE
+      produto.seqproduto || '', produto.desccompleta || '', produto.norma || '',
+      produto.altura || '', produto.largura || '', produto.profundidade || '',
+      produto.peso || '', produto.dataFabricacao || '', produto.dataValidade || '',
     ];
-
     valores.forEach((valor) => {
       const celula = document.createElement('td');
-      celula.textContent = valor;
+      celula.textContent = String(valor ?? '');
       linha.appendChild(celula);
     });
-
     corpoSolicitacoes.appendChild(linha);
   }
 
-  // ===== Botão: fazer a solicitação (para a página do cliente) =====
+  atualizarBotaoEnvio();
+
+  // Envia os produtos da lista sequencialmente, um por vez.
   btnSolEnviar.addEventListener('click', async () => {
-    if (!produtoAtual) return;
-
+    if (produtosSolicitacao.length === 0) return;
     btnSolEnviar.disabled = true;
-    const textoOriginal = btnSolEnviar.textContent;
-    btnSolEnviar.textContent = 'Enviando...';
-
+    const enviados = [];
     try {
-      const resposta = await fetch('/api/solicitacoes', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-csrf-token': window.tokenCSRF || '',
-        },
-        body: JSON.stringify({
-          seqproduto: produtoAtual.seqproduto,
-          descricao: produtoAtual.desccompleta,
-          norma: produtoAtual.norma,
-          altura: produtoAtual.altura,
-          largura: produtoAtual.largura,
-          profundidade: produtoAtual.profundidade,
-          peso: produtoAtual.peso,
-          dataFabricacao: produtoAtual.dataFabricacao,
-          dataValidade: produtoAtual.dataValidade,
-        }),
-      });
-      // Sessão expirada/inválida: orienta o administrador a entrar de novo
-      if (resposta.status === 401 || resposta.status === 403) {
-        alert('Sessão inválida ou expirada. Você será levado à página de login.');
-        window.location.href = '/login-admin';
-        return;
+      for (const produto of [...produtosSolicitacao]) {
+        btnSolEnviar.textContent = 'Enviando ' + (enviados.length + 1) + ' de ' + produtosSolicitacao.length + '...';
+        const resposta = await fetch('/api/solicitacoes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-csrf-token': window.tokenCSRF || '' },
+          body: JSON.stringify({
+            seqproduto: produto.seqproduto, descricao: produto.desccompleta, norma: produto.norma,
+            altura: produto.altura, largura: produto.largura, profundidade: produto.profundidade,
+            peso: produto.peso, dataFabricacao: produto.dataFabricacao, dataValidade: produto.dataValidade,
+          }),
+        });
+        if (resposta.status === 401 || resposta.status === 403) {
+          alert('Sessão inválida ou expirada. Você será levado à página de login.');
+          window.location.href = '/login-admin';
+          return;
+        }
+        const resultado = await resposta.json();
+        if (!resposta.ok || !resultado.ok) throw new Error(resultado.erro || ('Falha ao enviar o produto ' + produto.seqproduto + '.'));
+        enviados.push(produto);
       }
-
-      const resultado = await resposta.json();
-
-      if (!resultado.ok) {
-        alert(resultado.erro || 'Erro ao registrar a solicitação.');
-        btnSolEnviar.textContent = textoOriginal;
-        btnSolEnviar.disabled = !produtoAtual;
-        return;
-      }
-
-      infoSolicitacoes.textContent =
-        `✅ Solicitação do produto ${produtoAtual.seqproduto} registrada e enviada para a página do cliente.`;
-      btnSolEnviar.textContent = textoOriginal;
-      // Mantém o botão habilitado: o admin pode solicitar novamente, se precisar
+      produtosSolicitacao.splice(0, enviados.length);
+      corpoSolicitacoes.textContent = '';
+      infoSolicitacoes.textContent = '✅ ' + enviados.length + ' solicitação(ões) enviada(s) com sucesso. Você pode adicionar novos produtos.';
     } catch (erro) {
-      alert('Não foi possível conectar ao servidor.');
-      btnSolEnviar.textContent = textoOriginal;
-      btnSolEnviar.disabled = !produtoAtual;
+      enviados.forEach((produto) => {
+        const indice = produtosSolicitacao.indexOf(produto);
+        if (indice >= 0) produtosSolicitacao.splice(indice, 1);
+      });
+      corpoSolicitacoes.textContent = '';
+      produtosSolicitacao.forEach(renderizarProduto);
+      infoSolicitacoes.textContent = '⚠️ ' + enviados.length + ' solicitação(ões) enviada(s). ' + erro.message + ' Os demais produtos continuam na lista para nova tentativa.';
+    } finally {
+      atualizarBotaoEnvio();
     }
   });
 })();
