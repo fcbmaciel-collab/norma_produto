@@ -820,7 +820,12 @@ const servidor = http.createServer(async (req, res) => {
       if (!sessaoAdmin) return;
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
       const dados = await lerJSON(req);
-      if (!(await senhaCorreta(String(dados.senha || '')))) return enviarJSON(res, 403, { ok: false, erro: 'Senha administrativa incorreta.' });
+      if (typeof dados.senha !== 'string' || dados.senha.length === 0 || dados.senha.length > 200) {
+        return enviarJSON(res, 403, { ok: false, erro: 'Senha administrativa incorreta.' });
+      }
+      if (!(await senhaCorreta(dados.senha))) {
+        return enviarJSON(res, 403, { ok: false, erro: 'Senha administrativa incorreta.' });
+      }
       db.exec('BEGIN IMMEDIATE');
       try {
         const removidos = {
