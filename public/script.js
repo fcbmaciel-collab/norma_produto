@@ -519,6 +519,27 @@ let linhaSelecionada = null;
 let mapaNormasSalvas = new Map();
 const produtosSelecionadosEnvio = new Set(); // identidade por objeto, independente de filtro/ordenação
 let produtosVisiveisAtual = [];
+// Busca na coleção usada pela tabela principal e devolve os valores exibidos.
+window.buscarProdutoNaTabelaPrincipal = function (codigo) {
+  const chave = normalizar(String(codigo || '').trim());
+  if (!chave) return null;
+  const produto = produtosSemNormaAtual.find((item) =>
+    normalizar(String(item.codigo || '').trim()) === chave
+  );
+  if (!produto) return null;
+  const salvo = mapaNormasSalvas.get(chave);
+  return {
+    seqproduto: String(produto.codigo || '').trim(),
+    desccompleta: produto.descricao || '',
+    norma: salvo?.norma || produto.norma || '',
+    altura: salvo?.altura || produto.altura || '',
+    largura: salvo?.largura || produto.largura || '',
+    profundidade: salvo?.profundidade || produto.profundidade || '',
+    peso: salvo?.peso || produto.peso || '',
+    dataFabricacao: salvo?.data_fabricacao || produto.dataFabricacao || '',
+    dataValidade: salvo?.data_validade || produto.dataValidade || '',
+  };
+};
 
 // A tabela do admin é apenas informativa: clicar em uma linha NÃO abre a
 // janela "Nova norma do Produto" (removido a pedido do usuário em
