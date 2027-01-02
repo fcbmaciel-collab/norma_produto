@@ -1033,7 +1033,7 @@ const servidor = http.createServer(async (req, res) => {
 
       const dados = await lerJSON(req);
       const id = Number(dados.id);
-      if (!Number.isInteger(id) || id <= 0) {
+      if (!Number.isSafeInteger(id) || id <= 0) {
         return enviarJSON(res, 400, { ok: false, erro: 'Solicitação inválida.' });
       }
       const resultado = stmts.cancelarSolicitacao.run(id);
