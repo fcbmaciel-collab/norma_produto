@@ -167,8 +167,8 @@ function abrirModal(produto, linha) {
   campoLargura.value = produto.largura || '';
   campoProfundidade.value = produto.profundidade || '';
   campoPeso.value = produto.peso || '';
-  campoDataFabricacao.value = produto.data_fabricacao || '';
-  campoDataValidade.value = produto.data_validade || '';
+  campoDataFabricacao.value = dataParaInput(produto.data_fabricacao);
+  campoDataValidade.value = dataParaInput(produto.data_validade);
 
   validarCampos();
   modalOverlay.hidden = false;
@@ -181,23 +181,52 @@ function fecharModal() {
   corpoTabela.querySelectorAll('tr.selecionada').forEach((l) => l.classList.remove('selecionada'));
 }
 
-// Só habilita o salvamento se todos os campos obrigatórios estiverem
-// preenchidos (a Data de Fabricação NÃO é obrigatória)
-function validarCampos() {
-  const preenchido =
-    campoNorma.value.trim() !== '' &&
-    campoAltura.value.trim() !== '' &&
-    campoLargura.value.trim() !== '' &&
-    campoProfundidade.value.trim() !== '' &&
-    campoPeso.value.trim() !== '' &&
-    campoDataValidade.value.trim() !== '';
-
-  btnSalvar.disabled = !preenchido;
+// Converte datas antigas (DD/MM/AAAA ou DD/MM/AA) para o formato do input date.
+function dataParaInput(valor) {
+  const texto = String(valor || '').trim();
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(texto)) return texto;
+  const br = texto.match(/^(\\d{2})\\/(\\d{2})\\/(\\d{2}|\\d{4})$/);
+  if (!br) return '';
+  const ano = br[3].length === 2 ? '20' + br[3] : br[3];
+  return `${ano}-${br[2]}-${br[1]}`;
 }
 
-[campoNorma, campoAltura, campoLargura, campoProfundidade, campoPeso, campoDataValidade].forEach(
-  (campo) => campo.addEventListener('input', validarCampos)
-);
+function numeroPositivo(valor) {
+  const texto = String(valor || '').trim().replace(',', '.');
+  return /^(?:\\d+)(?:\\.\\d+)?$/.test(texto) && Number(texto) > 0 && Number.isFinite(Number(texto));
+}
+
+function normaValida(valor) {
+  return /^\\s*\\d+(?:[.,]\\d+)?\\s*[x×]\\s*\\d+(?:[.,]\\d+)?\\s*$/.test(String(valor || ''));
+}
+
+function validarCampos() {
+  const normaOk = normaValida(campoNorma.value);
+  const alturaOk = numeroPositivo(campoAltura.value);
+  const larguraOk = numeroPositivo(campoLargura.value);
+  const profundidadeOk = numeroPositivo(campoProfundidade.value);
+  const pesoOk = numeroPositivo(campoPeso.value);
+  const fabricacaoOk = !campoDataFabricacao.value || !Number.isNaN(Date.parse(campoDataFabricacao.value));
+  const validadeOk = Boolean(campoDataValidade.value) && !Number.isNaN(Date.parse(campoDataValidade.value));
+  const datasOk = !campoDataFabricacao.value || !campoDataValidade.value ||
+    campoDataFabricacao.value <= campoDataValidade.value;
+
+  campoNorma.setCustomValidity(normaOk || !campoNorma.value ? '' : 'Use o formato número x número. Ex.: 10 x 11.');
+  campoAltura.setCustomValidity(alturaOk || !campoAltura.value ? '' : 'Informe um número maior que zero.');
+  campoLargura.setCustomValidity(larguraOk || !campoLargura.value ? '' : 'Informe um número maior que zero.');
+  campoProfundidade.setCustomValidity(profundidadeOk || !campoProfundidade.value ? '' : 'Informe um número maior que zero.');
+  campoPeso.setCustomValidity(pesoOk || !campoPeso.value ? '' : 'Informe um número maior que zero.');
+  campoDataValidade.setCustomValidity(datasOk ? '' : 'A validade não pode ser anterior à fabricação.');
+
+  btnSalvar.disabled = !(normaOk && alturaOk && larguraOk && profundidadeOk && pesoOk &&
+    fabricacaoOk && validadeOk && datasOk);
+}
+
+[campoNorma, campoAltura, campoLargura, campoProfundidade, campoPeso,
+ campoDataFabricacao, campoDataValidade].forEach((campo) => {
+  campo.addEventListener('input', validarCampos);
+  campo.addEventListener('change', validarCampos);
+});
 
 btnSalvar.addEventListener('click', async () => {
   if (!produtoSelecionado || btnSalvar.disabled) return;
@@ -223,14 +252,14 @@ btnSalvar.addEventListener('click', async () => {
       }),
     });
     const resultado = await resposta.json();
-    if (!resultado.ok) throw new Error();
+    if (!resposta.ok || !resultado.ok) throw new Error(resultado.erro || 'Confira os campos informados.');
 
     fecharModal();
     await carregarTabela(); // recarrega a tabela com a norma salva
   } catch (erro) {
     btnSalvar.textContent = textoOriginal;
     validarCampos();
-    msgTabela.textContent = '❌ Não foi possível salvar a norma. Tente novamente.';
+    msgTabela.textContent = '❌ ' + (erro.message || 'Não foi possível salvar a norma. Confira os campos e tente novamente.');
   }
 });
 
