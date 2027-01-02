@@ -968,3 +968,11 @@ body {
 .backup-aviso { margin-top:10px; padding:12px 14px; border:1px solid var(--atencao); border-radius:var(--raio-pequeno); color:var(--texto-secundario); font-size:.88rem; line-height:1.5; }
 @media(max-width:640px) { .backup-card .card-botao { width:100%; } }
 
+
+
+/* Mensagem informativa da página do cliente (compatibilidade CSP). */
+.mensagem-cargas {
+  text-align: center;
+  max-width: 560px;
+  margin: 0 auto 24px;
+}
