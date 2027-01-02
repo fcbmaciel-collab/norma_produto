@@ -715,6 +715,48 @@ const servidor = http.createServer(async (req, res) => {
       const seq = String(dados.seqproduto || '').trim();
       if (!seq) return enviarJSON(res, 400, { ok: false, erro: 'Informe o código do produto.' });
 
+      // SEG-06: qualquer cliente autenticado pode cadastrar normas, mas
+      // somente para produtos que estejam efetivamente disponíveis na tabela
+      // do cliente (produto enviado sem norma ou solicitação pendente).
+      const visibilidade = db.prepare(
+        "SELECT valor FROM configuracoes WHERE chave = 'cliente_visivel'"
+      ).get();
+      if (visibilidade && visibilidade.valor !== '1') {
+        return enviarJSON(res, 403, { ok: false, erro: 'A tabela de produtos está temporariamente indisponível.' });
+      }
+
+      const produtoDisponivel = db.prepare(`
+        SELECT 1
+        WHERE EXISTS (
+          SELECT 1
+          FROM produtos_sem_norma p
+          WHERE p.seqproduto = ?
+            AND p.id = (
+              SELECT MIN(p2.id)
+              FROM produtos_sem_norma p2
+              WHERE p2.seqproduto = p.seqproduto
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM normas n
+              WHERE n.seqproduto = p.seqproduto
+            )
+        )
+        OR (
+          NOT EXISTS (
+            SELECT 1 FROM produtos_sem_norma p3
+            WHERE p3.seqproduto = ?
+          )
+          AND EXISTS (
+            SELECT 1 FROM solicitacoes_norma s
+            WHERE s.seqproduto = ? AND s.status = 'pendente'
+          )
+        )
+      `).get(seq, seq, seq);
+
+      if (!produtoDisponivel) {
+        return enviarJSON(res, 404, { ok: false, erro: 'Produto não encontrado ou não está disponível na tabela do cliente.' });
+      }
+
       const resultado = stmts.inserirNorma.run(
         seq,
         texto(dados.descricao, 500),
