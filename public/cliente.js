@@ -184,8 +184,8 @@ function fecharModal() {
 // Converte datas antigas (DD/MM/AAAA ou DD/MM/AA) para o formato do input date.
 function dataParaInput(valor) {
   const texto = String(valor || '').trim();
-  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(texto)) return texto;
-  const br = texto.match(/^(\\d{2})\\/(\\d{2})\\/(\\d{2}|\\d{4})$/);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) return texto;
+  const br = texto.match(/^(\d{2})\/(\d{2})\/(\d{2}|\d{4})$/);
   if (!br) return '';
   const ano = br[3].length === 2 ? '20' + br[3] : br[3];
   return `${ano}-${br[2]}-${br[1]}`;
@@ -193,11 +193,11 @@ function dataParaInput(valor) {
 
 function numeroPositivo(valor) {
   const texto = String(valor || '').trim().replace(',', '.');
-  return /^(?:\\d+)(?:\\.\\d+)?$/.test(texto) && Number(texto) > 0 && Number.isFinite(Number(texto));
+  return /^(?:\d+)(?:\.\d+)?$/.test(texto) && Number(texto) > 0 && Number.isFinite(Number(texto));
 }
 
 function normaValida(valor) {
-  return /^\\s*\\d+(?:[.,]\\d+)?\\s*[x×]\\s*\\d+(?:[.,]\\d+)?\\s*$/.test(String(valor || ''));
+  return /^\s*\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*$/.test(String(valor || ''));
 }
 
 function validarCampos() {
