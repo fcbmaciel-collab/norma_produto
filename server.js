@@ -628,22 +628,50 @@ const servidor = http.createServer(async (req, res) => {
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
 
       const dados = await lerJSON(req);
-      const produtos = Array.isArray(dados.produtos) ? dados.produtos.slice(0, MAX_REGISTROS) : [];
+      if (!Array.isArray(dados.produtos)) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Lista de produtos inválida.' });
+      }
+      if (dados.produtos.length > MAX_REGISTROS) {
+        return enviarJSON(res, 413, { ok: false, erro: `A lista excede o limite de ${MAX_REGISTROS} produtos por sincronização.` });
+      }
+
+      // Valida toda a lista antes de apagar os dados atuais. Assim, um item
+      // malformado não provoca uma sincronização parcial nem limpa a tabela.
+      const produtos = [];
+      for (let indice = 0; indice < dados.produtos.length; indice += 1) {
+        const produto = dados.produtos[indice];
+        if (!produto || typeof produto !== 'object' || Array.isArray(produto)) {
+          return enviarJSON(res, 400, { ok: false, erro: `Produto inválido na posição ${indice + 1}.` });
+        }
+        if (produto.seqproduto == null || !['string', 'number'].includes(typeof produto.seqproduto)) {
+          return enviarJSON(res, 400, { ok: false, erro: `Código do produto inválido na posição ${indice + 1}.` });
+        }
+        const seq = texto(produto.seqproduto, 100);
+        if (!seq) {
+          return enviarJSON(res, 400, { ok: false, erro: `Código do produto vazio na posição ${indice + 1}.` });
+        }
+        produtos.push({
+          seq,
+          descricao: texto(produto.descricao, 500),
+          carga: texto(produto.carga, 100),
+          fornecedor: texto(produto.fornecedor, 500),
+          senha: texto(produto.senha, 100),
+        });
+      }
 
       db.exec('BEGIN');
       try {
         stmts.limparProdutos.run();
         const codigosInseridos = new Set();
-        for (const p of produtos) {
-          const seq = String(p.seqproduto || '').trim();
-          if (!seq || codigosInseridos.has(seq)) continue;
-          codigosInseridos.add(seq);
+        for (const produto of produtos) {
+          if (codigosInseridos.has(produto.seq)) continue;
+          codigosInseridos.add(produto.seq);
           stmts.inserirProduto.run(
-            seq,
-            texto(p.descricao, 500),
-            texto(p.carga, 100),
-            texto(p.fornecedor, 500),
-            texto(p.senha, 100)
+            produto.seq,
+            produto.descricao,
+            produto.carga,
+            produto.fornecedor,
+            produto.senha
           );
         }
         db.exec('COMMIT');
