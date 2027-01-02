@@ -1038,10 +1038,10 @@ const servidor = http.createServer(async (req, res) => {
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
 
       const dados = await lerJSON(req);
-      const id = Number(dados.id);
-      if (!Number.isSafeInteger(id) || id <= 0) {
+      if (typeof dados.id !== 'number' || !Number.isSafeInteger(dados.id) || dados.id <= 0) {
         return enviarJSON(res, 400, { ok: false, erro: 'Solicitação inválida.' });
       }
+      const id = dados.id;
       const resultado = stmts.cancelarSolicitacao.run(id);
       if (Number(resultado.changes) === 0) {
         return enviarJSON(res, 404, { ok: false, erro: 'Solicitação não encontrada ou já atendida.' });
