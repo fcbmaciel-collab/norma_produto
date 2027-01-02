@@ -949,3 +949,10 @@ body {
 }
 
 .login-registro-card{width:100%;max-width:430px;margin:10vh auto}.login-registro-card input{width:100%;box-sizing:border-box}.acoes-usuario-cliente{display:flex;gap:8px;flex-wrap:wrap}.acoes-usuario-cliente button{padding:7px 10px;font-size:.8rem}@media(max-width:640px){.login-registro-card{margin:7vh auto}}
+
+/* ===== Gerenciamento de solicitações ===== */
+#gerenciarSolicitacoes .acoes-administrativas { margin: 0 0 14px; }
+#tabelaGerenciarSolicitacoes { min-width: 760px; }
+#tabelaGerenciarSolicitacoes .status-solicitacao-pendente { color: var(--atencao); font-weight: 700; }
+#tabelaGerenciarSolicitacoes .status-solicitacao-atendida { color: var(--sucesso); font-weight: 700; }
+#tabelaGerenciarSolicitacoes .card-botao { padding: 7px 12px; font-size: .82rem; }
