@@ -355,19 +355,19 @@ function texto(valor, maximo = 200) {
 // Validações de domínio para os dados cadastrados pelo cliente.
 function numeroPositivoValido(valor) {
   const entrada = String(valor == null ? '' : valor).trim().replace(',', '.');
-  if (!/^\\d+(?:\\.\\d+)?$/.test(entrada)) return false;
+  if (!/^\d+(?:\.\d+)?$/.test(entrada)) return false;
   const numero = Number(entrada);
   return Number.isFinite(numero) && numero > 0 && numero <= 100000000;
 }
 
 function normaValida(valor) {
-  return /^\\s*\\d+(?:[.,]\\d+)?\\s*[x×]\\s*\\d+(?:[.,]\\d+)?\\s*$/.test(String(valor || ''));
+  return /^\s*\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*$/.test(String(valor || ''));
 }
 
 function dataISOValida(valor, obrigatoria = false) {
   const entrada = String(valor == null ? '' : valor).trim();
   if (!entrada) return !obrigatoria;
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(entrada)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(entrada)) return false;
   const [ano, mes, dia] = entrada.split('-').map(Number);
   const data = new Date(Date.UTC(ano, mes - 1, dia));
   return data.getUTCFullYear() === ano && data.getUTCMonth() === mes - 1 && data.getUTCDate() === dia;
@@ -802,7 +802,7 @@ const servidor = http.createServer(async (req, res) => {
       const resultado = stmts.inserirNorma.run(
         seq,
         texto(dados.descricao, 500),
-        norma.replace(/[×]/g, 'x').replace(/\\s*x\\s*/i, ' x '),
+        norma.replace(/[×]/g, 'x').replace(/\s*x\s*/i, ' x '),
         altura,
         largura,
         profundidade,
