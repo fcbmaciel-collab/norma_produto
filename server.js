@@ -258,19 +258,49 @@ function enviarJSON(res, status, objeto) {
   res.end(corpo);
 }
 
-function lerCorpo(req, limite = 5e6) {
+class ErroRequisicao extends Error {
+  constructor(status, mensagem) {
+    super(mensagem);
+    this.status = status;
+  }
+}
+
+function lerCorpo(req, limite = 5 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let corpo = '';
+    let bytes = 0;
+    let excedeu = false;
     req.on('data', (pedaco) => {
-      corpo += pedaco;
-      if (corpo.length > limite) {
-        reject(new Error('payload muito grande'));
-        req.destroy();
+      bytes += Buffer.isBuffer(pedaco) ? pedaco.length : Buffer.byteLength(String(pedaco));
+      if (bytes > limite) {
+        excedeu = true;
+        corpo = '';
+        return;
       }
+      if (!excedeu) corpo += pedaco;
     });
-    req.on('end', () => resolve(corpo));
+    req.on('end', () => {
+      if (excedeu) return reject(new ErroRequisicao(413, 'Corpo da requisição excede o limite permitido.'));
+      resolve(corpo);
+    });
+    req.on('aborted', () => reject(new ErroRequisicao(400, 'Requisição interrompida.')));
     req.on('error', reject);
   });
+}
+
+async function lerJSON(req) {
+  const corpo = await lerCorpo(req);
+  if (!corpo.trim()) return {};
+  try {
+    const dados = JSON.parse(corpo);
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
+      throw new ErroRequisicao(400, 'O corpo da requisição deve ser um objeto JSON.');
+    }
+    return dados;
+  } catch (erro) {
+    if (erro instanceof ErroRequisicao) throw erro;
+    throw new ErroRequisicao(400, 'JSON inválido.');
+  }
 }
 
 const TIPOS = {
@@ -504,7 +534,7 @@ const servidor = http.createServer(async (req, res) => {
 
     if (caminho === '/api/cliente/auth/login' && req.method === 'POST') {
       const ip=ipCliente(req); if(excedeuLimite('cliente-login:'+ip,15,900000)) return enviarJSON(res,429,{ok:false,erro:'Muitas tentativas. Aguarde 15 minutos.'});
-      const dados=JSON.parse((await lerCorpo(req))||'{}'); const registro=texto(dados.registro,40);
+      const dados=await lerJSON(req); const registro=texto(dados.registro,40);
       if(!/^[a-zA-Z0-9._/-]{2,40}$/.test(registro)) return enviarJSON(res,400,{ok:false,erro:'Informe um número de registro válido.'});
       const usuario=db.prepare('SELECT id,registro FROM usuarios_cliente WHERE registro=? COLLATE NOCASE AND ativo=1').get(registro);
       if(!usuario){auditar('acesso_cliente_negado',ip,'registro '+registro);return enviarJSON(res,401,{ok:false,erro:'Registro não cadastrado ou bloqueado. Procure o administrador.'});}
@@ -515,9 +545,9 @@ const servidor = http.createServer(async (req, res) => {
     if(caminho==='/api/cliente/auth/status'&&req.method==='GET'){const x=sessaoClienteDaReq(req, res);if(!x)return enviarJSON(res,200,{ok:true,autenticado:false,registro:null,csrfToken:null});const csrf=crypto.randomBytes(32).toString('hex');db.prepare('UPDATE sessoes_cliente SET csrf_token=? WHERE token_hash=?').run(hashTokenCSRF(csrf),x.tokenHash);return enviarJSON(res,200,{ok:true,autenticado:true,registro:x.registro,csrfToken:csrf});}
     if(caminho==='/api/cliente/auth/logout'&&req.method==='POST'){const x=sessaoClienteDaReq(req, res);if(!x)return enviarJSON(res,401,{ok:false,erro:'Sessão inválida.'});if(!exigirCSRF(req,res,x))return;db.prepare('DELETE FROM sessoes_cliente WHERE token_hash=?').run(x.tokenHash);definirCookieCliente(res,req,'',0);return enviarJSON(res,200,{ok:true});}
     if(caminho==='/api/admin/usuarios-cliente'&&req.method==='GET'){const a=exigirAdmin(req,res);if(!a)return;return enviarJSON(res,200,{ok:true,usuarios:db.prepare('SELECT id,registro,ativo,criado_em FROM usuarios_cliente ORDER BY registro COLLATE NOCASE').all()});}
-    if(caminho==='/api/admin/usuarios-cliente'&&req.method==='POST'){const a=exigirAdmin(req,res);if(!a)return;if(!exigirCSRF(req,res,a))return;const d=JSON.parse((await lerCorpo(req))||'{}'),registro=texto(d.registro,40);if(!/^[a-zA-Z0-9._/-]{2,40}$/.test(registro))return enviarJSON(res,400,{ok:false,erro:'Registro inválido (2 a 40 caracteres).'});try{const x=db.prepare('INSERT INTO usuarios_cliente(registro) VALUES(?)').run(registro);auditar('usuario_cliente_cadastrado',ipCliente(req),'registro '+registro);return enviarJSON(res,201,{ok:true,id:Number(x.lastInsertRowid)});}catch(e){if(String(e.message).includes('UNIQUE'))return enviarJSON(res,409,{ok:false,erro:'Esse registro já está cadastrado.'});throw e;}}
+    if(caminho==='/api/admin/usuarios-cliente'&&req.method==='POST'){const a=exigirAdmin(req,res);if(!a)return;if(!exigirCSRF(req,res,a))return;const d=await lerJSON(req),registro=texto(d.registro,40);if(!/^[a-zA-Z0-9._/-]{2,40}$/.test(registro))return enviarJSON(res,400,{ok:false,erro:'Registro inválido (2 a 40 caracteres).'});try{const x=db.prepare('INSERT INTO usuarios_cliente(registro) VALUES(?)').run(registro);auditar('usuario_cliente_cadastrado',ipCliente(req),'registro '+registro);return enviarJSON(res,201,{ok:true,id:Number(x.lastInsertRowid)});}catch(e){if(String(e.message).includes('UNIQUE'))return enviarJSON(res,409,{ok:false,erro:'Esse registro já está cadastrado.'});throw e;}}
     const ru=caminho.match(/^\/api\/admin\/usuarios-cliente\/(\d+)\/(status|excluir)$/);
-    if(ru&&req.method==='POST'){const a=exigirAdmin(req,res);if(!a)return;if(!exigirCSRF(req,res,a))return;const id=Number(ru[1]);if(ru[2]==='status'){const d=JSON.parse((await lerCorpo(req))||'{}');if(typeof d.ativo!=='boolean')return enviarJSON(res,400,{ok:false,erro:'Estado inválido.'});const x=db.prepare("UPDATE usuarios_cliente SET ativo=?,atualizado_em=datetime('now','localtime') WHERE id=?").run(d.ativo?1:0,id);if(!Number(x.changes))return enviarJSON(res,404,{ok:false,erro:'Usuário não encontrado.'});if(!d.ativo)db.prepare('DELETE FROM sessoes_cliente WHERE usuario_id=?').run(id);auditar('usuario_cliente_status',ipCliente(req),'id '+id);return enviarJSON(res,200,{ok:true});}db.prepare('DELETE FROM sessoes_cliente WHERE usuario_id=?').run(id);const x=db.prepare('DELETE FROM usuarios_cliente WHERE id=?').run(id);if(!Number(x.changes))return enviarJSON(res,404,{ok:false,erro:'Usuário não encontrado.'});auditar('usuario_cliente_excluido',ipCliente(req),'id '+id);return enviarJSON(res,200,{ok:true});}
+    if(ru&&req.method==='POST'){const a=exigirAdmin(req,res);if(!a)return;if(!exigirCSRF(req,res,a))return;const id=Number(ru[1]);if(ru[2]==='status'){const d=await lerJSON(req);if(typeof d.ativo!=='boolean')return enviarJSON(res,400,{ok:false,erro:'Estado inválido.'});const x=db.prepare("UPDATE usuarios_cliente SET ativo=?,atualizado_em=datetime('now','localtime') WHERE id=?").run(d.ativo?1:0,id);if(!Number(x.changes))return enviarJSON(res,404,{ok:false,erro:'Usuário não encontrado.'});if(!d.ativo)db.prepare('DELETE FROM sessoes_cliente WHERE usuario_id=?').run(id);auditar('usuario_cliente_status',ipCliente(req),'id '+id);return enviarJSON(res,200,{ok:true});}db.prepare('DELETE FROM sessoes_cliente WHERE usuario_id=?').run(id);const x=db.prepare('DELETE FROM usuarios_cliente WHERE id=?').run(id);if(!Number(x.changes))return enviarJSON(res,404,{ok:false,erro:'Usuário não encontrado.'});auditar('usuario_cliente_excluido',ipCliente(req),'id '+id);return enviarJSON(res,200,{ok:true});}
     // ===== Autenticação do administrador =====
 
     // Login: valida a senha e cria a sessão (cookie HttpOnly)
@@ -531,7 +561,7 @@ const servidor = http.createServer(async (req, res) => {
       if (!ADMIN_ATIVO) {
         return enviarJSON(res, 503, { ok: false, erro: 'Administração não configurada no servidor (defina a variável de ambiente ADMIN_PASSWORD).' });
       }
-      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const dados = await lerJSON(req);
       const senha = String(dados.senha || '');
       if (senha.length === 0 || senha.length > 200 || !senhaCorreta(senha)) {
         auditar('login_falha', ip, 'Senha incorreta');
@@ -580,7 +610,7 @@ const servidor = http.createServer(async (req, res) => {
       if (!sessaoAdmin) return;
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
 
-      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const dados = await lerJSON(req);
       const produtos = Array.isArray(dados.produtos) ? dados.produtos.slice(0, MAX_REGISTROS) : [];
 
       db.exec('BEGIN');
@@ -616,7 +646,7 @@ const servidor = http.createServer(async (req, res) => {
       if (!sessaoAdmin) return;
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
 
-      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const dados = await lerJSON(req);
       if (!Array.isArray(dados.produtos)) {
         return enviarJSON(res, 400, { ok: false, erro: 'Lista de produtos inválida.' });
       }
@@ -703,7 +733,7 @@ const servidor = http.createServer(async (req, res) => {
       const sessaoAdmin = exigirAdmin(req, res);
       if (!sessaoAdmin) return;
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
-      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const dados = await lerJSON(req);
       if (typeof dados.visivel !== 'boolean') return enviarJSON(res, 400, { ok: false, erro: 'Estado de visibilidade inválido.' });
       db.prepare("UPDATE configuracoes SET valor = ? WHERE chave = 'cliente_visivel'").run(dados.visivel ? '1' : '0');
       auditar('visibilidade_cliente_alterada', ipCliente(req), dados.visivel ? 'visível' : 'oculta');
@@ -715,7 +745,7 @@ const servidor = http.createServer(async (req, res) => {
       const sessaoAdmin = exigirAdmin(req, res);
       if (!sessaoAdmin) return;
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
-      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const dados = await lerJSON(req);
       if (!senhaCorreta(String(dados.senha || ''))) return enviarJSON(res, 403, { ok: false, erro: 'Senha administrativa incorreta.' });
       db.exec('BEGIN IMMEDIATE');
       try {
@@ -754,7 +784,7 @@ const servidor = http.createServer(async (req, res) => {
     // --- API: salvar norma informada no admin ---
     if (caminho === '/api/normas' && req.method === 'POST') {
       const cliente=exigirCliente(req,res);if(!cliente||!exigirCSRF(req,res,cliente))return;
-      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const dados = await lerJSON(req);
       const seq = String(dados.seqproduto || '').trim();
       if (!seq) return enviarJSON(res, 400, { ok: false, erro: 'Informe o código do produto.' });
 
@@ -864,7 +894,7 @@ const servidor = http.createServer(async (req, res) => {
       if (!sessaoAdmin) return;
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
 
-      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const dados = await lerJSON(req);
       const seq = texto(dados.seqproduto, 100);
       if (!seq) return enviarJSON(res, 400, { ok: false, erro: 'Informe o código do produto.' });
 
@@ -897,7 +927,7 @@ const servidor = http.createServer(async (req, res) => {
       if (!sessaoAdmin) return;
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
 
-      const dados = JSON.parse((await lerCorpo(req)) || '{}');
+      const dados = await lerJSON(req);
       const id = Number(dados.id);
       if (!Number.isInteger(id) || id <= 0) {
         return enviarJSON(res, 400, { ok: false, erro: 'Solicitação inválida.' });
@@ -951,6 +981,10 @@ const servidor = http.createServer(async (req, res) => {
     // --- Arquivos estáticos ---
     servirArquivo(res, caminho.replace(/^\//, ''));
   } catch (erro) {
+    if (res.headersSent || res.destroyed) return;
+    if (erro instanceof ErroRequisicao) {
+      return enviarJSON(res, erro.status, { ok: false, erro: erro.message });
+    }
     enviarJSON(res, 500, { ok: false, erro: 'Erro interno do servidor.' });
   }
 });
