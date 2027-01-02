@@ -915,16 +915,52 @@ const servidor = http.createServer(async (req, res) => {
       const seq = texto(dados.seqproduto, 100);
       if (!seq) return enviarJSON(res, 400, { ok: false, erro: 'Informe o código do produto.' });
 
+      // Os dados da solicitação podem vir do cadastro logístico e são opcionais.
+      // Quando preenchidos, porém, precisam respeitar os mesmos formatos básicos
+      // aceitos no cadastro de normas, evitando gravar dados inconsistentes.
+      const norma = texto(dados.norma, 200);
+      const altura = texto(dados.altura, 100);
+      const largura = texto(dados.largura, 100);
+      const profundidade = texto(dados.profundidade, 100);
+      const peso = texto(dados.peso, 100);
+      const dataFabricacao = texto(dados.dataFabricacao, 50);
+      const dataValidade = texto(dados.dataValidade, 50);
+
+      if (norma && !normaValida(norma)) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Norma inválida. Use o formato número x número, por exemplo: 10 x 11.' });
+      }
+      const medidas = [altura, largura, profundidade, peso];
+      if (medidas.some((valor) => valor && !numeroPositivoValido(valor))) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Altura, largura, profundidade e peso, quando informados, devem ser números maiores que zero.' });
+      }
+      if (!dataISOValida(dataFabricacao) || !dataISOValida(dataValidade)) {
+        return enviarJSON(res, 400, { ok: false, erro: 'As datas informadas devem ser válidas e estar no formato AAAA-MM-DD.' });
+      }
+      if (dataFabricacao && dataValidade && dataFabricacao > dataValidade) {
+        return enviarJSON(res, 400, { ok: false, erro: 'A data de fabricação não pode ser posterior à data de validade.' });
+      }
+      if (dataFabricacao) {
+        const agora = new Date();
+        const hojeISO = [
+          agora.getFullYear(),
+          String(agora.getMonth() + 1).padStart(2, '0'),
+          String(agora.getDate()).padStart(2, '0')
+        ].join('-');
+        if (dataFabricacao > hojeISO) {
+          return enviarJSON(res, 400, { ok: false, erro: 'A data de fabricação não pode ser posterior à data atual.' });
+        }
+      }
+
       const resultado = stmts.criarSolicitacao.run(
         seq,
         texto(dados.descricao, 500),
-        texto(dados.norma, 200),
-        texto(dados.altura, 100),
-        texto(dados.largura, 100),
-        texto(dados.profundidade, 100),
-        texto(dados.peso, 100),
-        texto(dados.dataFabricacao, 50),
-        texto(dados.dataValidade, 50)
+        norma,
+        altura,
+        largura,
+        profundidade,
+        peso,
+        dataFabricacao,
+        dataValidade
       );
       auditar('solicitacao_criada', ipCliente(req), `produto ${seq}`);
       return enviarJSON(res, 200, { ok: true, id: Number(resultado.lastInsertRowid) });
