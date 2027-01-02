@@ -695,24 +695,47 @@ const servidor = http.createServer(async (req, res) => {
       if (!Array.isArray(dados.produtos)) {
         return enviarJSON(res, 400, { ok: false, erro: 'Lista de produtos inválida.' });
       }
-      const produtos = dados.produtos.slice(0, MAX_REGISTROS);
+      if (dados.produtos.length > MAX_REGISTROS) {
+        return enviarJSON(res, 413, { ok: false, erro: `A lista excede o limite de ${MAX_REGISTROS} produtos por envio.` });
+      }
+
+      // Valida e normaliza a lista inteira antes de iniciar a gravação.
+      const produtos = [];
+      for (let indice = 0; indice < dados.produtos.length; indice += 1) {
+        const produto = dados.produtos[indice];
+        if (!produto || typeof produto !== 'object' || Array.isArray(produto)) {
+          return enviarJSON(res, 400, { ok: false, erro: `Produto inválido na posição ${indice + 1}.` });
+        }
+        if (produto.seqproduto == null || !['string', 'number'].includes(typeof produto.seqproduto)) {
+          return enviarJSON(res, 400, { ok: false, erro: `Código do produto inválido na posição ${indice + 1}.` });
+        }
+        const seq = texto(produto.seqproduto, 100);
+        if (!seq) {
+          return enviarJSON(res, 400, { ok: false, erro: `Código do produto vazio na posição ${indice + 1}.` });
+        }
+        produtos.push({
+          seq,
+          descricao: texto(produto.descricao, 500),
+          carga: texto(produto.carga, 100),
+          fornecedor: texto(produto.fornecedor, 500),
+          senha: texto(produto.senha, 100),
+        });
+      }
+
       let recebidos = 0;
       db.exec('BEGIN');
       try {
-        for (const p of produtos) {
-          const seq = texto(p && p.seqproduto, 100);
-          if (!seq) continue;
-          const descricao = texto(p.descricao, 500);
-          const carga = texto(p.carga, 100);
-          const fornecedor = texto(p.fornecedor, 500);
-          const senha = texto(p.senha, 100);
+        for (const produto of produtos) {
           // COD PRODUTO é a identidade única, independentemente de SENHA,
           // carga ou fornecedor. A primeira ocorrência mantém seus metadados.
           const existente = db.prepare(
             'SELECT id FROM produtos_sem_norma WHERE seqproduto = ? LIMIT 1'
-          ).get(seq);
+          ).get(produto.seq);
           if (!existente) {
-            stmts.inserirProduto.run(seq, descricao, carga, fornecedor, senha);
+            stmts.inserirProduto.run(
+              produto.seq, produto.descricao, produto.carga,
+              produto.fornecedor, produto.senha
+            );
             recebidos += 1;
           }
         }
