@@ -581,7 +581,11 @@ const servidor = http.createServer(async (req, res) => {
         return enviarJSON(res, 503, { ok: false, erro: 'Administração não configurada no servidor (defina a variável de ambiente ADMIN_PASSWORD).' });
       }
       const dados = await lerJSON(req);
-      const senha = String(dados.senha || '');
+      if (typeof dados.senha !== 'string') {
+        auditar('login_falha', ip, 'Formato de senha inválido');
+        return enviarJSON(res, 401, { ok: false, erro: 'Senha incorreta.' });
+      }
+      const senha = dados.senha;
       if (senha.length === 0 || senha.length > 200 || !(await senhaCorreta(senha))) {
         auditar('login_falha', ip, 'Senha incorreta');
         return enviarJSON(res, 401, { ok: false, erro: 'Senha incorreta.' });
