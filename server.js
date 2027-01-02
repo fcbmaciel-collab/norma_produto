@@ -447,15 +447,18 @@ function exigirCliente(req, res) {
   return cliente;
 }
 
-function definirCookieCliente(res,req,token,maxAge) {
-  const parts=[COOKIE_SESSAO_CLIENTE+'='+token,'Path=/','HttpOnly','SameSite=Strict','Max-Age='+maxAge];
-  if(req.headers['x-forwarded-proto']==='https'||process.env.FORCAR_HTTPS==='1')parts.push('Secure');
-  res.setHeader('Set-Cookie',parts.join('; '));
+// Atributo Secure depende somente de configuração explícita do ambiente.
+// Não confiar em X-Forwarded-Proto enviado pelo próprio cliente.
+const COOKIES_SECURE = process.env.FORCAR_HTTPS === '1';
+
+function definirCookieCliente(res, req, token, maxAge) {
+  const parts = [COOKIE_SESSAO_CLIENTE + '=' + token, 'Path=/', 'HttpOnly', 'SameSite=Strict', 'Max-Age=' + maxAge];
+  if (COOKIES_SECURE) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
 }
 
 function definirCookieSessao(res, req, token, maxAge) {
-  const proto = req.headers['x-forwarded-proto'];
-  const seguro = proto === 'https' || process.env.FORCAR_HTTPS === '1';
+  const seguro = COOKIES_SECURE;
   const partes = [
     `${COOKIE_SESSAO}=${token}`,
     'Path=/',
