@@ -901,6 +901,16 @@ const servidor = http.createServer(async (req, res) => {
         return enviarJSON(res, 404, { ok: false, erro: 'Produto não encontrado ou não está disponível na tabela do cliente.' });
       }
 
+      const camposNumericos = ['altura', 'largura', 'profundidade', 'peso'];
+      const camposTexto = ['norma', 'dataFabricacao', 'dataValidade', 'descricao'];
+      if (camposNumericos.some((campo) =>
+        dados[campo] != null && !['string', 'number'].includes(typeof dados[campo])
+      ) || camposTexto.some((campo) =>
+        dados[campo] != null && typeof dados[campo] !== 'string'
+      )) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Um ou mais campos da norma possuem tipo inválido.' });
+      }
+
       const norma = texto(dados.norma, 30);
       const altura = texto(dados.altura, 20);
       const largura = texto(dados.largura, 20);
