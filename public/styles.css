@@ -956,3 +956,15 @@ body {
 #tabelaGerenciarSolicitacoes .status-solicitacao-pendente { color: var(--atencao); font-weight: 700; }
 #tabelaGerenciarSolicitacoes .status-solicitacao-atendida { color: var(--sucesso); font-weight: 700; }
 #tabelaGerenciarSolicitacoes .card-botao { padding: 7px 12px; font-size: .82rem; }
+
+/* ===== Backup e restauração ===== */
+.backup-grade { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-top:16px; }
+.backup-card { display:flex; flex-direction:column; align-items:flex-start; gap:12px; padding:20px; border:1px solid var(--borda); border-radius:var(--raio); background:var(--superficie); box-shadow:var(--sombra-card); }
+.backup-card h4 { color:var(--texto-principal); font-size:1rem; }
+.backup-card .resultado-info { margin:0; }
+.backup-card input[type="file"] { width:100%; color:var(--texto-secundario); font-size:.88rem; }
+.backup-arquivo { color:var(--texto-secundario); font-size:.88rem; font-weight:600; }
+.backup-status { margin-top:14px; min-height:1.2em; }
+.backup-aviso { margin-top:10px; padding:12px 14px; border:1px solid var(--atencao); border-radius:var(--raio-pequeno); color:var(--texto-secundario); font-size:.88rem; line-height:1.5; }
+@media(max-width:640px) { .backup-card .card-botao { width:100%; } }
+
