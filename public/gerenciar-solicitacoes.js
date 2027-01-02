@@ -40,7 +40,10 @@
     try {
       const dados = await requisicao('/api/solicitacoes');
       corpo.textContent = '';
-      dados.solicitacoes.forEach((solicitacao) => {
+      // A tabela de gerenciamento mostra somente solicitações ainda pendentes.
+      // Solicitações atendidas permanecem no banco, mas saem da interface ao atualizar.
+      const pendentes = dados.solicitacoes.filter((solicitacao) => solicitacao.status === 'pendente');
+      pendentes.forEach((solicitacao) => {
         const tr = document.createElement('tr');
         celula(tr, solicitacao.seqproduto);
         celula(tr, solicitacao.descricao);
@@ -77,9 +80,9 @@
         tr.appendChild(tdAcao);
         corpo.appendChild(tr);
       });
-      status.textContent = dados.solicitacoes.length
-        ? dados.solicitacoes.length + ' solicitação(ões) encontrada(s).'
-        : 'Nenhuma solicitação registrada.';
+      status.textContent = pendentes.length
+        ? pendentes.length + ' solicitação(ões) pendente(s).'
+        : 'Nenhuma solicitação pendente. Solicitações atendidas não são exibidas.';
     } catch (erro) {
       status.textContent = erro.message || 'Não foi possível carregar as solicitações.';
     } finally {
