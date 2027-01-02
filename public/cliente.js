@@ -56,26 +56,6 @@ function preencherSelecao(seletor, valores) {
 
 async function carregarDados() {
   try {
-    const respostaFornecedores = await fetch('/api/fornecedores');
-    const resultadoFornecedores = await respostaFornecedores.json();
-    if (!resultadoFornecedores.ok) throw new Error('Não foi possível carregar fornecedores.');
-
-    const fornecedores = resultadoFornecedores.fornecedores || [];
-    if (fornecedores.length === 0) {
-      selFornecedor.innerHTML = '';
-      const opcao = document.createElement('option');
-      opcao.value = '';
-      opcao.textContent = 'Sem fornecedores no momento';
-      opcao.disabled = true;
-      opcao.selected = true;
-      selFornecedor.appendChild(opcao);
-      selFornecedor.disabled = true;
-    } else {
-      selFornecedor.disabled = false;
-      preencherSelecao(selFornecedor, fornecedores);
-    }
-
-    msgCargas.textContent = `${fornecedores.length} fornecedor(es) disponível(is).`;
     await carregarTabela();
   } catch (erro) {
     msgCargas.textContent = '❌ Não foi possível conectar ao servidor.';
@@ -101,8 +81,19 @@ async function carregarTabela() {
     const todos = resultado.produtos || [];
     // A tabela do cliente mostra somente produtos cuja norma ainda não foi salva.
     // Solicitações pendentes do administrador continuam visíveis até o cliente salvar.
-    const pendentes = todos.filter((produto) => Number(produto.norma_salva || 0) !== 1);
-    preencherSelecao(selSenha, [...new Set(pendentes.map((p) => String(p.senha || '')).filter(Boolean))]);
+    const pendentes = resultado.cliente_visivel === false
+      ? []
+      : todos.filter((produto) => Number(produto.norma_salva || 0) !== 1);
+
+    // Os dois filtros são derivados exclusivamente dos produtos que podem aparecer na tabela.
+    const fornecedores = [...new Set(pendentes.map((p) => String(p.fornecedor || '')).filter(Boolean))];
+    const senhas = [...new Set(pendentes.map((p) => String(p.senha || '')).filter(Boolean))];
+    preencherSelecao(selFornecedor, fornecedores);
+    preencherSelecao(selSenha, senhas);
+    selFornecedor.disabled = fornecedores.length === 0;
+    selSenha.disabled = senhas.length === 0;
+    msgCargas.textContent = `${fornecedores.length} fornecedor(es) disponível(is) nos produtos pendentes.`;
+
     if (resultado.cliente_visivel === false) {
       limparTabela('A visualização dos produtos está temporariamente indisponível.');
       return;
