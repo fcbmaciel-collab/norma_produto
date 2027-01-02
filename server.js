@@ -853,7 +853,10 @@ const servidor = http.createServer(async (req, res) => {
     if (caminho === '/api/normas' && req.method === 'POST') {
       const cliente=exigirCliente(req,res);if(!cliente||!exigirCSRF(req,res,cliente))return;
       const dados = await lerJSON(req);
-      const seq = String(dados.seqproduto || '').trim();
+      if (dados.seqproduto == null || !['string', 'number'].includes(typeof dados.seqproduto)) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Código do produto inválido.' });
+      }
+      const seq = texto(dados.seqproduto, 100);
       if (!seq) return enviarJSON(res, 400, { ok: false, erro: 'Informe o código do produto.' });
 
       // SEG-06: qualquer cliente autenticado pode cadastrar normas, mas
