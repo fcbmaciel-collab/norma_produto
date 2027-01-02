@@ -526,6 +526,15 @@ function obterURLRequisicao(req) {
 
 // ===== Servidor =====
 const servidor = http.createServer(async (req, res) => {
+  // Cabeçalhos defensivos aplicados a respostas de API e arquivos estáticos.
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (COOKIES_SECURE) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
+
   const urlRequisicao = obterURLRequisicao(req);
   if (!urlRequisicao) {
     return enviarJSON(res, 400, { ok: false, erro: 'Endereço da requisição inválido.' });
