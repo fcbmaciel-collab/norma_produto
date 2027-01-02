@@ -990,14 +990,32 @@ const servidor = http.createServer(async (req, res) => {
 });
 
 function servirArquivo(res, nomeArquivo) {
-  const seguro = path.normalize(nomeArquivo).replace(/^(\.\.[/\\])+/, '');
-  const caminhoCompleto = path.join(DIR_PUBLIC, seguro);
+  let caminhoCompleto;
+  try {
+    if (typeof nomeArquivo !== 'string' || nomeArquivo.includes('\0') || path.isAbsolute(nomeArquivo)) {
+      throw new Error('Caminho inválido');
+    }
 
-  if (
-    !caminhoCompleto.startsWith(DIR_PUBLIC) ||
-    !fs.existsSync(caminhoCompleto) ||
-    fs.statSync(caminhoCompleto).isDirectory()
-  ) {
+    const raizPublica = fs.realpathSync(DIR_PUBLIC);
+    const caminhoResolvido = path.resolve(raizPublica, nomeArquivo);
+    const relativo = path.relative(raizPublica, caminhoResolvido);
+
+    // A comparação por segmento evita colisões de prefixo, como public-externo.
+    if (relativo === '..' || relativo.startsWith('..' + path.sep) || path.isAbsolute(relativo)) {
+      throw new Error('Caminho fora da pasta pública');
+    }
+
+    // Resolve também links simbólicos para impedir que apontem para fora de public.
+    caminhoCompleto = fs.realpathSync(caminhoResolvido);
+    const relativoReal = path.relative(raizPublica, caminhoCompleto);
+    if (relativoReal === '..' || relativoReal.startsWith('..' + path.sep) || path.isAbsolute(relativoReal)) {
+      throw new Error('Arquivo fora da pasta pública');
+    }
+
+    if (!fs.statSync(caminhoCompleto).isFile()) {
+      throw new Error('Não é um arquivo regular');
+    }
+  } catch (erro) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('Não encontrado');
   }
