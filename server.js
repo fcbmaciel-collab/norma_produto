@@ -411,8 +411,16 @@ function auditar(acao, ip, detalhe) {
 
 function senhaCorreta(senha) {
   const valor = String(senha);
-  if (!ADMIN_ATIVO || valor.length === 0 || valor.length > 200) return false;
-  return comparacaoSegura(crypto.scryptSync(valor, SENHA_SALT, 64), SENHA_HASH);
+  if (!ADMIN_ATIVO || valor.length === 0 || valor.length > 200) return Promise.resolve(false);
+
+  // A derivação da senha ocorre na thread pool do Node.js, sem bloquear
+  // o event loop que atende às demais requisições HTTP.
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(valor, SENHA_SALT, 64, (erro, hashCalculado) => {
+      if (erro) return reject(erro);
+      resolve(comparacaoSegura(hashCalculado, SENHA_HASH));
+    });
+  });
 }
 
 // Sessão válida a partir do cookie? (com renovação deslizante de 12 h)
@@ -563,7 +571,7 @@ const servidor = http.createServer(async (req, res) => {
       }
       const dados = await lerJSON(req);
       const senha = String(dados.senha || '');
-      if (senha.length === 0 || senha.length > 200 || !senhaCorreta(senha)) {
+      if (senha.length === 0 || senha.length > 200 || !(await senhaCorreta(senha))) {
         auditar('login_falha', ip, 'Senha incorreta');
         return enviarJSON(res, 401, { ok: false, erro: 'Senha incorreta.' });
       }
@@ -746,7 +754,7 @@ const servidor = http.createServer(async (req, res) => {
       if (!sessaoAdmin) return;
       if (!exigirCSRF(req, res, sessaoAdmin)) return;
       const dados = await lerJSON(req);
-      if (!senhaCorreta(String(dados.senha || ''))) return enviarJSON(res, 403, { ok: false, erro: 'Senha administrativa incorreta.' });
+      if (!(await senhaCorreta(String(dados.senha || '')))) return enviarJSON(res, 403, { ok: false, erro: 'Senha administrativa incorreta.' });
       db.exec('BEGIN IMMEDIATE');
       try {
         const removidos = {
