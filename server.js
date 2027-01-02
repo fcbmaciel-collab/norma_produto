@@ -352,6 +352,27 @@ function texto(valor, maximo = 200) {
     .slice(0, maximo);
 }
 
+// Validações de domínio para os dados cadastrados pelo cliente.
+function numeroPositivoValido(valor) {
+  const entrada = String(valor == null ? '' : valor).trim().replace(',', '.');
+  if (!/^\\d+(?:\\.\\d+)?$/.test(entrada)) return false;
+  const numero = Number(entrada);
+  return Number.isFinite(numero) && numero > 0 && numero <= 100000000;
+}
+
+function normaValida(valor) {
+  return /^\\s*\\d+(?:[.,]\\d+)?\\s*[x×]\\s*\\d+(?:[.,]\\d+)?\\s*$/.test(String(valor || ''));
+}
+
+function dataISOValida(valor, obrigatoria = false) {
+  const entrada = String(valor == null ? '' : valor).trim();
+  if (!entrada) return !obrigatoria;
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(entrada)) return false;
+  const [ano, mes, dia] = entrada.split('-').map(Number);
+  const data = new Date(Date.UTC(ano, mes - 1, dia));
+  return data.getUTCFullYear() === ano && data.getUTCMonth() === mes - 1 && data.getUTCDate() === dia;
+}
+
 function auditar(acao, ip, detalhe) {
   try {
     stmtsSeguranca.auditoriaInserir.run(acao, String(ip || '').slice(0, 100), String(detalhe || '').slice(0, 500));
@@ -757,16 +778,37 @@ const servidor = http.createServer(async (req, res) => {
         return enviarJSON(res, 404, { ok: false, erro: 'Produto não encontrado ou não está disponível na tabela do cliente.' });
       }
 
+      const norma = texto(dados.norma, 30);
+      const altura = texto(dados.altura, 20);
+      const largura = texto(dados.largura, 20);
+      const profundidade = texto(dados.profundidade, 20);
+      const peso = texto(dados.peso, 20);
+      const dataFabricacao = texto(dados.dataFabricacao, 10);
+      const dataValidade = texto(dados.dataValidade, 10);
+
+      if (!normaValida(norma)) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Norma inválida. Use o formato número x número, por exemplo: 10 x 11.' });
+      }
+      if (![altura, largura, profundidade, peso].every(numeroPositivoValido)) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Altura, largura, profundidade e peso devem ser números maiores que zero.' });
+      }
+      if (!dataISOValida(dataFabricacao) || !dataISOValida(dataValidade, true)) {
+        return enviarJSON(res, 400, { ok: false, erro: 'Informe datas válidas. A data de validade é obrigatória.' });
+      }
+      if (dataFabricacao && dataFabricacao > dataValidade) {
+        return enviarJSON(res, 400, { ok: false, erro: 'A data de fabricação não pode ser posterior à data de validade.' });
+      }
+
       const resultado = stmts.inserirNorma.run(
         seq,
         texto(dados.descricao, 500),
-        texto(dados.norma, 200),
-        texto(dados.altura, 100),
-        texto(dados.largura, 100),
-        texto(dados.profundidade, 100),
-        texto(dados.peso, 100),
-        texto(dados.dataFabricacao, 50),
-        texto(dados.dataValidade, 50)
+        norma.replace(/[×]/g, 'x').replace(/\\s*x\\s*/i, ' x '),
+        altura,
+        largura,
+        profundidade,
+        peso,
+        dataFabricacao,
+        dataValidade
       );
       // Módulo solicitações: norma salva => solicitações pendentes do produto viram "atendida"
       try { stmts.resolverSolicitacoes.run(seq); } catch (e) { /* não bloqueia o fluxo */ }
