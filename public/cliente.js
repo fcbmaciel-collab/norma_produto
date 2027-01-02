@@ -200,22 +200,34 @@ function normaValida(valor) {
   return /^\s*\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*$/.test(String(valor || ''));
 }
 
+function hojeISO() {
+  const hoje = new Date();
+  const ano = hoje.getFullYear();
+  const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+  const dia = String(hoje.getDate()).padStart(2, '0');
+  return `${ano}-${mes}-${dia}`;
+}
+
 function validarCampos() {
   const normaOk = normaValida(campoNorma.value);
   const alturaOk = numeroPositivo(campoAltura.value);
   const larguraOk = numeroPositivo(campoLargura.value);
   const profundidadeOk = numeroPositivo(campoProfundidade.value);
   const pesoOk = numeroPositivo(campoPeso.value);
-  const fabricacaoOk = !campoDataFabricacao.value || !Number.isNaN(Date.parse(campoDataFabricacao.value));
+  const fabricacaoInformada = Boolean(campoDataFabricacao.value);
+  const fabricacaoOk = !fabricacaoInformada ||
+    (!Number.isNaN(Date.parse(campoDataFabricacao.value)) && campoDataFabricacao.value <= hojeISO());
   const validadeOk = Boolean(campoDataValidade.value) && !Number.isNaN(Date.parse(campoDataValidade.value));
-  const datasOk = !campoDataFabricacao.value || !campoDataValidade.value ||
+  const datasOk = !fabricacaoInformada || !campoDataValidade.value ||
     campoDataFabricacao.value <= campoDataValidade.value;
 
+  campoDataFabricacao.max = hojeISO();
   campoNorma.setCustomValidity(normaOk || !campoNorma.value ? '' : 'Use o formato número x número. Ex.: 10 x 11.');
   campoAltura.setCustomValidity(alturaOk || !campoAltura.value ? '' : 'Informe um número maior que zero.');
   campoLargura.setCustomValidity(larguraOk || !campoLargura.value ? '' : 'Informe um número maior que zero.');
   campoProfundidade.setCustomValidity(profundidadeOk || !campoProfundidade.value ? '' : 'Informe um número maior que zero.');
   campoPeso.setCustomValidity(pesoOk || !campoPeso.value ? '' : 'Informe um número maior que zero.');
+  campoDataFabricacao.setCustomValidity(fabricacaoOk ? '' : 'A data de fabricação não pode ser posterior à data atual.');
   campoDataValidade.setCustomValidity(datasOk ? '' : 'A validade não pode ser anterior à fabricação.');
 
   btnSalvar.disabled = !(normaOk && alturaOk && larguraOk && profundidadeOk && pesoOk &&
