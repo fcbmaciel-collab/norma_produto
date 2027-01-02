@@ -471,7 +471,7 @@ function definirCookieSessao(res, req, token, maxAge) {
 // A origem fixa evita que o cabeçalho Host controle a URL usada pelo servidor.
 function obterURLRequisicao(req) {
   const alvo = req.url;
-  if (typeof alvo !== 'string' || !alvo.startsWith('/') || alvo.startsWith('//') || alvo.includes('\\\\')) {
+  if (typeof alvo !== 'string' || !alvo.startsWith('/') || alvo.startsWith('//') || alvo.includes(String.fromCharCode(92))) {
     return null;
   }
   try {
